@@ -1,0 +1,11 @@
+[Unit]
+Description=Tabboard peripheral daemon (the bench's view of the virtual board, over vsock)
+After=tabboard-board.service
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/sbin/tabboard-periphd
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

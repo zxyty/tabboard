@@ -3,6 +3,7 @@ import { VirtualSwitch } from '../net/switch.mjs';
 import { nodeConsole, clean, PI_CMDLINE } from '../net/console.mjs';
 import { Bench } from '../lab/bench.mjs';
 import { attachRouter } from '../net/router.mjs';
+import { lineReader } from '../lab/parts.mjs';
 import { createScene } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
@@ -35,7 +36,8 @@ let bench = null;
 
 // ── 3D ──────────────────────────────────────────────────
 let scene = null;
-try { scene = createScene($('scene'), { compact: true, onPick: (id) => { if (project.nodes[id]) selectNode(id); else if (id.startsWith('cable:')) selectNode(id.slice(6)); } }); }
+// the 3D bench models the gateway + sensor pair; other projects go without it for now
+if (project.nodes.gateway && project.nodes.sensor) try { scene = createScene($('scene'), { compact: true, onPick: (id) => { if (project.nodes[id]) selectNode(id); else if (id.startsWith('cable:')) selectNode(id.slice(6)); } }); }
 catch { $('scene').replaceWith(el('div', { class: 'dim', style: 'padding:20px' }, '这个浏览器打不开 3D 视图。')); }
 const readings = [];
 let probe = null;
@@ -43,6 +45,7 @@ function syncScene() {
   scene?.set({ nodes: state.power, cable: Object.fromEntries(NODES.map((n) => [n, state.faults[n].up])), readings: readings.slice(-5), probe, selected: state.selected, view: 'overview' });
 }
 syncScene();
+if (!scene) document.querySelector('.stage').classList.add('flat');
 let flying = 0;
 function fly(f) {
   if (!scene || flying > 5 || !project.nodes[f.from] || !project.nodes[f.to]) return;
@@ -91,6 +94,7 @@ function renderGutter() {
   $('code').style.height = 'auto'; $('code').style.height = $('code').scrollHeight + 'px';
 }
 function renderEditorState() {
+  if (!state.current) { renderTree(); return; }
   const p = state.current, nodes = usedBy(p);
   $('edPath').textContent = p;
   $('edNodes').textContent = nodes.length ? '部署到 ' + nodes.map((n) => `${n} (${project.nodes[n].ip})`).join('、') : '测试定义';
@@ -140,12 +144,22 @@ async function runTest(file) {
   try {
     const r = await bench.runTest({ ...JSON.parse(files.get(file)), file });
     results[file] = r; tlResult = r;
-    setVerdict(r.pass ? 'pass' : 'fail', r.pass ? `✓ 通过：#${t.expect.seq[0]}–#${t.expect.seq[1]} 全部收到${r.duplicates ? `（其中重复 ${r.duplicates} 条，已去重）` : ''}` : `✗ 失败：应收 #${t.expect.seq[0]}–#${t.expect.seq[1]}，收到 ${r.received.length} 条，缺 ${fmtSeq(r.missing)}`);
+    setVerdict(r.pass ? 'pass' : 'fail', (r.pass ? '✓ 通过：' : '✗ 失败：') + r.checks.map((c) => describeCheck(c, r)).join('；'));
     return r;
   } catch (e) { setVerdict('fail', '运行出错：' + e.message.split('\n')[0]); return { error: e.message }; }
   finally { state.busy = null; for (const n of NODES) state.app[n] = 'stopped'; refreshControls(); renderTests(); renderEditorState(); renderChips(); drawTimeline(); }
 }
 $('runAll').onclick = async () => { for (const t of tests) await runTest(t.file); };
+const recvOf = (t) => (Array.isArray(t.expect) ? t.expect : [t.expect]).find((x) => x.file);
+function describeCheck(c, r) {
+  const name = (id) => (project.parts ?? []).find((p) => p.id === id)?.label ?? id;
+  if (c.part) {
+    const what = `${name(c.part)} ${c.value ? '变为开' : '变为关'}`;
+    const when = c.never ? '从不' : c.between ? `在 ${c.between[0]}–${c.between[1]} 秒内` : '';
+    return `${c.pass ? '' : '没有做到：'}${c.never ? `${name(c.part)}${when}变为 ${c.value}` : when + what}`;
+  }
+  return c.pass ? `数据全部收到${r.duplicates ? `（重复 ${r.duplicates} 条，已去重）` : ''}` : `收到 ${r.received.length} 条，缺 ${fmtSeq(r.missing)}`;
+}
 function setVerdict(kind, text) { const v = $('tlVerdict'); v.className = 'verdict ' + kind; v.textContent = text; }
 $('ciBtn').onclick = async () => {
   const cmd = `UNKERNEL=/path/to/unkernel KERNEL=/path/to/kernel.wasm IMG=out/rpios-node.ext4 node lab/cli.mjs projects/${PROJECT}`;
@@ -164,7 +178,10 @@ function drawTimeline() {
     const left = 92, right = 14, span = Math.max(20, tlTest?.timeout ? Math.min(tlTest.timeout, Math.max(24, (tlEvents.at(-1)?.t ?? 0) + 4)) : 24);
     const x = (t) => left + (Math.min(t, span) / span) * (W - left - right);
     const senders = [...new Set(tlEvents.filter((e) => e.kind === 'publish').map((e) => e.node))];
-    const lanes = ['故障', ...senders.map((s) => s + ' 发出'), tlTest ? `${tlTest.expect.node} 收到` : '收到'];
+    const recvX = tlTest ? recvOf(tlTest) : null;
+    const partIds = [...new Set(tlEvents.filter((e) => e.kind === 'part').map((e) => e.id))];
+    const partName = (id) => (project.parts ?? []).find((p) => p.id === id)?.label ?? id;
+    const lanes = ['故障', ...senders.map((s) => s + ' 发出'), ...(recvX ? [`${recvX.node} 收到`] : []), ...partIds.map(partName)];
     const lh = Math.min(30, (H - 26) / lanes.length), y = (i) => 8 + i * lh + lh / 2;
     let s = '';
     lanes.forEach((name, i) => { s += `<text x="8" y="${y(i) + 4}" fill="#97a3b4" font-size="12">${name}</text><line x1="${left}" x2="${W - right}" y1="${y(i)}" y2="${y(i)}" stroke="#1d2533"/>`; });
@@ -186,7 +203,7 @@ function drawTimeline() {
       s += `<path d="M${x(e.t)} ${y(li) - 11} l4 -6 h-8z" fill="${e.state === 'started' ? '#6ee7a8' : '#ff7b7b'}"><title>${e.node} 程序${e.state === 'started' ? '启动' : '停止'}</title></path>`;
     }
     // publishes and what arrived
-    const recv = lanes.length - 1, firstArrive = {}, lastSent = {};
+    const recv = senders.length + 1, firstArrive = {}, lastSent = {};
     for (const e of tlEvents.filter((e) => e.kind === 'publish')) {
       const li = senders.indexOf(e.node) + 1;
       if (e.dropped) s += `<path d="M${x(e.t) - 4} ${y(li) - 4} l8 8 M${x(e.t) + 4} ${y(li) - 4} l-8 8" stroke="#ff7b7b" stroke-width="2"><title>#${e.seq} 被交换机丢弃</title></path>`;
@@ -194,7 +211,21 @@ function drawTimeline() {
       if (e.seq != null) { lastSent[e.seq] = e.t; if (!e.dropped && firstArrive[e.seq] == null) firstArrive[e.seq] = e.t; }
       if (e.seq != null && lh >= 22) s += `<text x="${x(e.t)}" y="${y(li) - 8}" fill="#8a7550" font-size="9" text-anchor="middle">${e.seq}</text>`;
     }
-    const want = tlTest ? Array.from({ length: tlTest.expect.seq[1] - tlTest.expect.seq[0] + 1 }, (_, i) => tlTest.expect.seq[0] + i) : [];
+    // parts: a step line per part, value labels where it changes
+    partIds.forEach((id, k) => {
+      const li = lanes.length - partIds.length + k, ev = tlEvents.filter((e) => e.kind === 'part' && e.id === id);
+      let prevX = left, prevV = null;
+      for (const e of ev) {
+        const v = typeof e.value === 'number' && !Number.isInteger(e.value) || (typeof e.value === 'number' && e.value > 1) ? e.value : null;
+        const on = v == null && e.value;
+        s += `<line x1="${prevX}" x2="${x(e.t)}" y1="${y(li)}" y2="${y(li)}" stroke="${prevV ? '#ffb547' : '#2b3546'}" stroke-width="${prevV ? 4 : 2}"/>`;
+        s += `<circle cx="${x(e.t)}" cy="${y(li)}" r="3.5" fill="${e.set ? '#7fdcff' : on ? '#ffb547' : '#97a3b4'}"><title>${partName(id)} ${e.set ? '被设为' : '变为'} ${e.value}</title></circle>`;
+        s += `<text x="${x(e.t) + 5}" y="${y(li) - 6}" fill="#c3cddb" font-size="10">${v != null ? v + (id && (project.parts ?? []).find((p) => p.id === id)?.type === 'tmp102' ? '°C' : '') : on ? '开' : '关'}</text>`;
+        prevX = x(e.t); prevV = v == null ? on : null;
+      }
+      if (ev.length) s += `<line x1="${prevX}" x2="${x(tlEvents.at(-1)?.t ?? 0)}" y1="${y(li)}" y2="${y(li)}" stroke="${prevV ? '#ffb547' : '#2b3546'}" stroke-width="${prevV ? 4 : 2}"/>`;
+    });
+    const want = recvX ? Array.from({ length: recvX.seq[1] - recvX.seq[0] + 1 }, (_, i) => recvX.seq[0] + i) : [];
     for (const q of want) {
       const got = tlResult?.received.includes(q);
       if (tlResult && !got) { const t = lastSent[q] ?? firstArrive[q]; if (t != null) s += `<circle cx="${x(t)}" cy="${y(recv)}" r="5" fill="none" stroke="#ff7b7b" stroke-width="2"><title>#${q} 没有到达</title></circle><text x="${x(t)}" y="${y(recv) - 9}" fill="#ff9a9a" font-size="10" text-anchor="middle">${q}</text>`; }
@@ -276,7 +307,15 @@ async function boot() {
     port.attach({ receiveFrame: (f) => worker.postMessage({ t: 'frame', f }, [f.buffer]) });
     const con = nodeConsole(name, (s) => worker.postMessage({ t: 'input', s }));
     let failed; const failure = new Promise((_, rej) => { failed = rej; });
-    worker.onmessage = ({ data: m }) => { if (m.t === 'frame') port.send(m.f); else if (m.t === 'out') con.feed(m.b); else if (m.t === 'error') failed(new Error(`${name}: ${m.message}`)); };
+    let periphFeed = null;
+    worker.onmessage = ({ data: m }) => {
+      if (m.t === 'frame') port.send(m.f);
+      else if (m.t === 'out') con.feed(m.b);
+      else if (m.t === 'periph-open') periphFeed = lineReader(bench.connectPeriph(name, (msg) => worker.postMessage({ t: 'periph-send', m: msg })));
+      else if (m.t === 'periph-data') periphFeed?.(m.b);
+      else if (m.t === 'periph-close') { periphFeed = null; bench.parts.disconnect(name); }
+      else if (m.t === 'error') failed(new Error(`${name}: ${m.message}`));
+    };
     worker.onerror = (e) => failed(new Error(`${name}: ${e.message ?? 'worker error'}`));
     worker.postMessage({ t: 'start', mac: [...port.mac], memory: MEM, cmdline: PI_CMDLINE, kernel: new URL('./kernel.wasm', location.href).href, disk: new URL('./node.img', location.href).href });
     workers[name] = worker; cons[name] = con; state.power[name] = { power: 'boot', progress: 0 };
@@ -302,7 +341,26 @@ async function boot() {
 }
 $('boot').onclick = boot;
 
+function renderParts() {
+  const box = $('parts'); if (!box) return;
+  const list = bench?.parts.list ?? (project.parts ?? []);
+  box.hidden = !list.length;
+  box.replaceChildren(...list.map((p) => {
+    const linked = !!bench?.parts.links[p.node];
+    const head = el('span', { class: 'pname' }, p.label ?? p.id, el('span', { class: 'dim' }, ` ${p.node} · ${p.type}${p.pin != null ? ' GPIO' + p.pin : ''}${p.addr ? ' ' + p.addr : ''}`));
+    let ctl;
+    if (p.type === 'tmp102') {
+      const input = el('input', { type: 'number', step: '0.5', value: p.value ?? 21, 'aria-label': (p.label ?? p.id) + ' 温度', disabled: !linked || !!state.busy });
+      input.onchange = () => { try { bench.parts.set(p.id, +input.value); } catch (err) { toast(err.message); } };
+      ctl = el('span', { class: 'pctl' }, input, ' °C');
+    } else if (p.type === 'button' || p.type === 'switch') {
+      ctl = el('button', { 'aria-pressed': String(!!p.value), disabled: !linked || !!state.busy, onclick: () => { bench.parts.set(p.id, p.value ? 0 : 1); } }, p.value ? '按下中' : '按下');
+    } else ctl = el('span', { class: 'lamp' + (p.value ? ' on' : ''), role: 'img', 'aria-label': p.value ? '开' : '关' }, p.value ? '开' : '关');
+    return el('div', { class: 'part' + (linked ? '' : ' off') }, head, ctl);
+  }));
+}
 function onBenchEvent(e) {
+  if (e.kind === 'part' || e.kind === 'board') renderParts();
   if (e.kind === 'frame') { renderFrames(); if (!e.dropped) fly(e); return; }
   if (state.busy) { tlEvents.push(e); drawTimeline(); }
   if (e.kind === 'link') { state.faults[e.node] = { up: e.up, loss: e.loss, delayMs: e.delayMs }; syncScene(); refreshControls(); }
@@ -395,6 +453,11 @@ $('ask').onsubmit = (e) => { e.preventDefault(); const t = $('askText').value; $
 $('askText').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('ask').requestSubmit(); } });
 document.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { if (!state.ready) { toast('先点右上角“启动节点”，大约需要一分钟。'); return; } ask(b.dataset.q); }; });
 
-openFile(state.current); renderTests(); renderChips(); refreshControls();
+if (state.current) openFile(state.current); else { $('edPath').textContent = '（这个项目还没有文件）'; $('code').readOnly = true; renderTree(); }
+renderTests(); renderChips(); selectNode(state.selected); renderParts();
+// quick prompts come from the project when it has its own
+if (project.prompts?.length) document.querySelector('.prompts').replaceChildren(...project.prompts.map((q) => {
+  const b = el('button', { 'data-q': q.ask ?? q }, q.label ?? q); b.onclick = () => { if (!state.ready) { toast('先点右上角“启动节点”，大约需要一分钟。'); return; } ask(b.dataset.q); }; return b;
+}));
 if (!crossOriginIsolated || !('Suspending' in WebAssembly)) { $('boot').disabled = true; toast('这个浏览器不支持：需要 Chrome 或 Edge 137 以上，并通过 serve.mjs 打开', 15000); }
 window.tb = { boot, runTest, ask, state, results, files, sh: (n, c, limit = 600000) => cons[n].sh(c, limit), get bench() { return bench; } };

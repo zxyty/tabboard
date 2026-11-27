@@ -1,0 +1,14 @@
+{
+  "name": "升温开风扇，降温关风扇",
+  "about": "第 6 秒温度升到 30°C，风扇 4 秒内要开；第 14 秒降到 24°C，4 秒内要关；22°C 时不能开。",
+  "steps": [
+    { "at": 0, "start": "controller" },
+    { "at": 6, "part": "probe", "value": 30 },
+    { "at": 14, "part": "probe", "value": 24 }
+  ],
+  "expect": [
+    { "part": "fan", "value": 1, "between": [6, 10] },
+    { "part": "fan", "value": 0, "between": [14, 18] }
+  ],
+  "timeout": 30
+}

@@ -49,6 +49,18 @@ try {
   const tests0 = await evaluate("JSON.stringify([...tb.files].filter(([k]) => k.startsWith('tests/')))");
   await evaluate('tb.boot()');
   console.log(at(), 'boot:', await evaluate("document.getElementById('boot').textContent"), '| ready', await evaluate('tb.state.ready'));
+  if (process.argv.includes('--all')) {
+    const tests = JSON.parse(await evaluate("(async () => JSON.stringify((await (await fetch(new URL('../projects/' + (new URLSearchParams(location.search).get('project') || 'greenhouse') + '/project.json', location.href))).json()).tests))()"));
+    if (process.argv.includes('--mesh')) {
+      for (const [from, to] of [['n1', '10.9.0.4'], ['n4', '10.9.0.1'], ['n2', '10.9.0.3']]) console.log(at(), `${from} ping ${to}:`, (await evaluate(`tb.sh('${from}', 'ping -c 3 -W 3 ${to} | tail -2 | head -1')`)).trim());
+      console.log(at(), 'n3 reaches the internet:', (await evaluate("tb.sh('n3', 'getent hosts deb.debian.org | head -1')")).trim());
+    }
+    for (const f of tests) { const r = await evaluate(`tb.runTest(${JSON.stringify(f)})`); console.log(at(), f, r.pass ? 'PASS' : 'FAIL', JSON.stringify(r.checks ?? r)); ok = ok && r.pass; }
+    await sleep(1500); await shot('all-done');
+    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await sleep(1500);
+    console.log('390px wide: horizontal overflow =', await evaluate('document.documentElement.scrollWidth - innerWidth'), 'px'); await shot('all-mobile');
+    console.log(`peak browser memory (PSS): ${peak} MB`); console.log(ok ? 'PASS' : 'FAIL'); process.exit(ok ? 0 : 1);
+  }
   if (process.argv.includes('--net')) {
     for (const [title, cmd] of [['DNS', 'getent hosts pypi.org deb.debian.org | head -3'], ['HTTPS', "python3 -c \"import urllib.request as u; r = u.urlopen(u.Request('https://pypi.org/simple/paho-mqtt/', headers={'User-Agent': 'tabboard'}), timeout=60); print(r.status, len(r.read()))\" 2>&1 | tail -1"],
       ['apt install', 'python3 -m pip --version 2>&1 | tail -1; DEBIAN_FRONTEND=noninteractive apt-get update -qq 2>&1 | tail -1; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends mosquitto-clients 2>&1 | tail -1; mosquitto_pub --help 2>&1 | head -1'], ['blocked: the server itself', "python3 -c \"import urllib.request as u; u.urlopen('http://10.9.0.254:8770/', timeout=10)\" 2>&1 | tail -1"]]) {

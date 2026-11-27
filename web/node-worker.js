@@ -1,10 +1,14 @@
 // One node per Web Worker. Ethernet frames go to the page, where the virtual switch lives, and come back.
+// The node's peripheral daemon (guest/periphd.py) connects over vsock; its byte stream is relayed to the page.
 import { createKernel } from './uk/web.mjs';
 
-let vm, kernelObject;
+const PERIPH_PORT = 5600;
+const enc = new TextEncoder();
+let vm, kernelObject, periph = null;
 self.onmessage = async ({ data: m }) => {
   if (m.t === 'frame') kernelObject?.receiveFrame(m.f);
   else if (m.t === 'input') vm?.write(m.s);
+  else if (m.t === 'periph-send') periph?.write(enc.encode(JSON.stringify(m.m) + '\n')).catch(() => {});
   else if (m.t === 'start') {
     try {
       const net = {
@@ -17,6 +21,13 @@ self.onmessage = async ({ data: m }) => {
         disks: [{ kind: 'http', url: m.disk }], net, worker: false,
       });
       vm.onOutput((b) => self.postMessage({ t: 'out', b: b.slice() }));
+      vm.vsock.listen(PERIPH_PORT, async (conn) => {
+        periph = conn.writable.getWriter();
+        self.postMessage({ t: 'periph-open' });
+        try { for await (const chunk of conn.readable) self.postMessage({ t: 'periph-data', b: chunk.slice() }); } catch {}
+        periph = null;
+        self.postMessage({ t: 'periph-close' });
+      });
       self.postMessage({ t: 'started' });
     } catch (e) {
       self.postMessage({ t: 'error', message: String(e?.message ?? e) });

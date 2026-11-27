@@ -26,9 +26,11 @@
 | 浏览器页面里两个 Linux 节点，带 MQTT 演示和可插拔的网线 | 在无头 Chromium 里可以；页面只是功能原型 |
 | 两个节点接虚拟网络（ping、TCP、MQTT、拔网线） | 在 Node.js 下可以 |
 | 节点上外网（apt、HTTPS），经虚拟交换机上的路由器 | Node.js 下和无头 Chromium 里都可以（浏览器经服务端 Wisp 中转） |
-| 模拟 GPIO（libgpiod、gpiozero 的 LED/Button、边沿事件）和 I2C（i2c-tools、smbus2） | 用 Tabboard 内核在 Node.js 下可以；还没接到页面上 |
+| 模拟 GPIO（libgpiod、gpiozero 的 LED/Button、边沿事件）和 I2C（i2c-tools、smbus2） | 用 Tabboard 内核可以 |
+| 工作台驱动的虚拟元件（TMP102 温度传感器、继电器、LED、按钮），测试步骤和断言都能用它们 | Node.js 下和无头 Chromium 里都可以（`projects/fan-control`） |
 | 工作台页面：测试、时间轴、报文、AI 代理 | 无头 Chromium 里可以 |
-| SPI、单片机节点、一页两个以上节点 | 还没有 |
+| 一页四个节点 | 无头 Chromium 里可以：每个 192MB，92 秒全部就绪，浏览器约占 2.5GB |
+| SPI、单片机节点 | 还没有 |
 
 测量数据和它的局限见 [docs/RESULTS.zh-CN.md](docs/RESULTS.zh-CN.md)。
 

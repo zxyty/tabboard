@@ -61,7 +61,18 @@
 | 边沿事件：宿主拉高再拉低 GPIO22，`gpiomon` | rising、falling 两个事件；中断号 32，内核日志 0 条警告 |
 | gpiozero（默认 LGPIOFactory）LED、Button | LED 开关宿主读到 1/0；宿主拉高/拉低，Button.is_pressed 为 True/False |
 | I2C：i2c-stub 在 0x48 | `i2cdetect` 看到 48；`i2cset`/`i2cget` 和 smbus2 读回 0x1a20 |
-i2c-stub 只是一组可读写的寄存器，不会自己产生读数；模拟传感器要由工作台往寄存器里写值（还没做）。`kernel/build.sh` 整理后的构建流程没有从头跑过。
+i2c-stub 只是一组可读写的寄存器，不会自己产生读数；读数由工作台写进去（见“虚拟元件”）。`kernel/build.sh` 整理后的构建流程没有从头跑过。
+
+## 虚拟元件（2026-11-28）
+节点里的 `tabboard-periphd`（`guest/periphd.py`，开机自启）经 vsock 端口 5600 连工作台：上报 28 根 GPIO 的变化，接收“拉高/拉低输入”和“写 I2C 寄存器”。工作台的 `lab/parts.mjs` 把项目里声明的元件映射上去：TMP102 按真实芯片的寄存器格式写温度（12 位、0.0625°C、高字节在前），继电器/LED 读输出，按钮驱动输入。
+| 测试 | 结果 |
+|---|---|
+| Node.js 下逐项（`net/partstest.mjs`） | 守护进程开机 27.6s 连上；smbus2 读到 21.5°C，工作台改成 30.25°C 后读到 30.25°C；gpiozero 开关继电器，工作台收到两次变化；工作台按下按钮，gpiozero 读到 pressed |
+| `projects/fan-control`（Node.js CLI） | 第 6 秒设 30°C，6.5 秒继电器开；第 14 秒设 24°C，14.5 秒关；两条断言通过 |
+| 同一项目在无头 Chromium 里 | 通过；一个节点时浏览器峰值约 955MB |
+
+## 一页四个节点（无头 Chromium）
+`projects/mesh4`，每个节点 192MB：92 秒全部就绪；n1↔n4、n2→n3 互 ping 0% 丢包；n3 能解析外网域名；浏览器峰值约 2.5GB（8 核云主机，核数少的机器开机会更慢）。
 
 ## QEMU 网页版在线示例（无头 Chromium，跑两次）
 `ktock.github.io/qemu-wasm-demo/raspi3ap.html`：树莓派内核 6.1.21-v8 + BusyBox，示例参数 `-nic none`、512MB、4 核。

@@ -1,0 +1,46 @@
+{
+  "name": "温控风扇",
+  "open": "controller/app.py",
+  "about": "控制器用 I2C 读 TMP102 温度传感器，超过 28°C 开风扇继电器（GPIO17），低于 26°C 关掉。",
+  "nodes": {
+    "controller": {
+      "ip": "10.9.0.1",
+      "role": "控制器",
+      "files": {
+        "/opt/app/app.py": "controller/app.py"
+      },
+      "run": "python3 /opt/app/app.py"
+    }
+  },
+  "parts": [
+    {
+      "id": "probe",
+      "node": "controller",
+      "type": "tmp102",
+      "bus": 0,
+      "addr": "0x48",
+      "value": 22,
+      "label": "温度传感器 TMP102"
+    },
+    {
+      "id": "fan",
+      "node": "controller",
+      "type": "relay",
+      "pin": 17,
+      "label": "风扇继电器"
+    }
+  ],
+  "tests": [
+    "tests/heat-up.json"
+  ],
+  "prompts": [
+    {
+      "label": "解释这段控制代码，有什么隐患？",
+      "ask": "读一下 controller/app.py，解释它怎么工作，指出在真实硬件上可能出的问题（比如传感器读失败、继电器抖动）。"
+    },
+    {
+      "label": "加一个测试：温度在阈值附近抖动时风扇不能来回开关",
+      "ask": "写一个新测试的思路：温度在 27°C 到 28.5°C 之间来回变，验证风扇不会频繁开关。先说明方案，再运行现有测试确认它们都通过。"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 // The bench: a project's nodes on one switch, deploying code, running apps, injecting faults and running tests.
 // Runs the same under Node.js (lab/cli.mjs) and in the page. No imports beyond our own files.
 import { parseFrame, describe } from '../net/frames.mjs';
+import { Parts } from './parts.mjs';
 
 const enc = new TextEncoder();
 export function b64(text) {
@@ -23,7 +24,12 @@ export class Bench {
     const names = { '10.9.0.254': 'router', ...Object.fromEntries(Object.entries(project.nodes).map(([n, d]) => [d.ip, n])) };
     this.nameOf = (ip) => names[ip] ?? ip;
     sw.onFrame = (frame, info) => this.capture(frame, info);
+    // virtual parts on the nodes' simulated boards; connectPeriph() links each node's daemon
+    this.parts = new Parts(project.parts ?? [], (kind, e) => this.emit(kind, e));
   }
+
+  /** A node's peripheral daemon connected (guest/periphd.py over vsock): `send(obj)` writes to it. */
+  connectPeriph(node, send) { this.parts.connect(node, send); return (m) => this.parts.message(node, m); }
 
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   now() { return Math.round((performance.now() - this.t0) / 100) / 10; }
@@ -97,6 +103,7 @@ export class Bench {
   }
 
   async step(s) {
+    if (s.part) { this.parts.set(s.part, s.value); return; }
     if (s.start) return this.start(s.start);
     if (s.stop) return this.stop(s.stop);
     if (s.restart) {
@@ -116,36 +123,54 @@ export class Bench {
     }
   }
 
-  /** Run one test: reset, deploy what changed, follow the steps on schedule, check the expectation. */
+  /** Run one test: reset, deploy what changed, follow the steps on schedule, check the expectations.
+   *  expect (one or a list):
+   *    { node, file, seq: [first, last] }          every sequence number recorded in the file on that node
+   *    { part, value, between: [from, to] }        the part reaches the value within that window (seconds)
+   *    { part, value, never: true }                the part never takes that value */
   async runTest(test) {
     if (this.running) throw new Error('a test is already running');
-    const names = Object.keys(this.project.nodes), e = test.expect;
+    const names = Object.keys(this.project.nodes);
+    const expects = Array.isArray(test.expect) ? test.expect : [test.expect];
+    const recv = expects.find((x) => x.file);
     this.running = test.name;
     try {
       this.sw.heal();
       for (const n of names) await this.stop(n, true);
-      await this.nodes[e.node].sh(`rm -f ${q(e.file)}`);
+      if (recv) await this.nodes[recv.node].sh(`rm -f ${q(recv.file)}`);
       for (const n of names) await this.nodes[n].sh(': > /var/log/tb/app.log 2>/dev/null; true');
       for (const n of names) if (this.stale()[n] || !this.deployed[n]) await this.deploy(n);
+      for (const p of this.project.parts ?? []) if (p.value != null && ['tmp102', 'button', 'switch'].includes(p.type)) this.parts.set(p.id, p.value, true);
+      await sleep(300);
       this.t0 = performance.now(); this.events = []; this.frames = [];
-      this.emit('test', { name: test.name, state: 'begin', expect: e });
+      this.emit('test', { name: test.name, state: 'begin', expect: test.expect });
       const steps = test.steps.map((s) => sleep(s.at * 1000).then(() => this.step(s)));
       const all = Promise.all(steps);
       let stepsDone = false; all.then(() => { stepsDone = true; });
-      const want = []; for (let i = e.seq[0]; i <= e.seq[1]; i++) want.push(i);
+      const want = []; if (recv) for (let i = recv.seq[0]; i <= recv.seq[1]; i++) want.push(i);
       let got = [];
+      const partOk = (x) => {
+        const hits = this.events.filter((e) => e.kind === 'part' && e.id === x.part && e.value === x.value).map((e) => e.t);
+        if (x.never) return hits.length === 0;
+        return hits.some((t) => t >= (x.between?.[0] ?? 0) && t <= (x.between?.[1] ?? Infinity));
+      };
+      const lastWindow = Math.max(0, ...expects.map((x) => x.between?.[1] ?? 0));
       const deadline = performance.now() + (test.timeout ?? 40) * 1000;
       while (performance.now() < deadline) {
         await sleep(1500);
-        const before = got.length;
-        got = await this.received(e);
-        if (got.length !== before) this.emit('received', { node: e.node, count: got.length, last: this.recorded.slice(-5) });
-        if (stepsDone && want.every((s) => got.includes(s))) break;
+        if (recv) {
+          const before = got.length;
+          got = await this.received(recv);
+          if (got.length !== before) this.emit('received', { node: recv.node, count: got.length, last: this.recorded.slice(-5) });
+        }
+        // `never` and `between` can only be judged once their window has passed
+        if (stepsDone && this.now() >= lastWindow && want.every((s) => got.includes(s)) && expects.filter((x) => x.part).every(partOk)) break;
       }
       await all;
       const missing = want.filter((s) => !got.includes(s));
-      const dupes = got.length - new Set(got).size;
-      const result = { name: test.name, pass: missing.length === 0, seconds: this.now(), received: [...new Set(got)].sort((a, b) => a - b), missing, duplicates: dupes };
+      const checks = expects.map((x) => x.part ? { part: x.part, value: x.value, between: x.between, never: x.never, pass: partOk(x) } : { node: x.node, file: x.file, pass: missing.length === 0 });
+      const result = { name: test.name, pass: checks.every((c) => c.pass), seconds: this.now(), checks,
+        received: [...new Set(got)].sort((a, b) => a - b), missing, duplicates: got.length - new Set(got).size };
       this.emit('test', { name: test.name, state: 'end', ...result });
       return result;
     } finally {
