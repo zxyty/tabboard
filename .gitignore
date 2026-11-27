@@ -1,0 +1,10 @@
+out/
+*.img
+*.img.xz
+*.ext4
+*.wasm
+*.log
+*.png
+node_modules/
+*.key
+.env

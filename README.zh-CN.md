@@ -1,0 +1,47 @@
+# Tabboard
+
+**一个浏览器标签页里的开发板实验台**：把几台 Linux 节点和单片机连在一起，不用实物就能开发和测试物联网系统。
+
+[English](README.md)
+
+> **早期实验阶段。** 网页应用还没有。现在能用的是下面几个命令行下的可行性步骤，请先看“现状”。
+
+## 设想
+- **Linux 节点**：用 [unkernel](https://github.com/pithings/unkernel)（Linux 内核编译成 WebAssembly，只模拟应用程序）运行树莓派系统的软件。足够轻，预期一页能放几台。
+- **整机节点**：需要树莓派内核和启动过程时，用[浏览器版 QEMU](https://github.com/ktock/qemu-wasm)。慢得多，占用也大得多。
+- **单片机节点**：复用现成模拟器（AVR、RP2040、STM32）。
+- **一张虚拟实验台**：节点之间有网络和连线（串口、GPIO、I2C），由 AI 代理部署、测试、制造故障。
+
+轻量节点模拟的是通用 arm64 Linux 电脑，**不是树莓派硬件**。
+
+## 现状
+| | 情况 |
+|---|---|
+| 树莓派系统 Lite 版在 unkernel 上用 systemd 开机 | 在 Node.js 下可以，没开网络 |
+| `gpiozero` / `lgpio` | 能导入；还没有虚拟引脚 |
+| QEMU 网页版运行树莓派内核 | 上游的在线示例能在无头 Chromium 里开机 |
+| 我们自己编的 QEMU 网页版 | 能编译，还没运行过 |
+| 浏览器里的 Linux 节点 | 还没有 |
+| 两个节点接虚拟网络 | 还没有 |
+| 虚拟 GPIO / I2C / SPI、单片机节点、网页界面、代理 | 还没有 |
+
+测量数据和它的局限见 [docs/RESULTS.zh-CN.md](docs/RESULTS.zh-CN.md)。
+
+## 试一下 Linux 节点（命令行）
+需要 x86-64 Linux、Node.js 24、`curl`、`xz`、`sfdisk`，其中一步要 root；还需要提交 `fd204d3` 的 [unkernel](https://github.com/pithings/unkernel) 源码，以及打了 [Tabdroid](https://github.com/zxyty/tabdroid) 补丁的内核（可用它发布页的 `tabdroid-kernel-v0.1.0.wasm`）。
+
+```sh
+scripts/pi-image.sh        # 下载树莓派系统 Lite 版（约 550MB），取出系统分区
+sudo scripts/pi-prepare.sh # 生成 out/rpios-node.ext4（TRIM=0 保留全部服务）
+UNKERNEL=/path/to/unkernel KERNEL=/path/to/tabdroid-kernel-v0.1.0.wasm scripts/pi-boot.sh
+```
+
+脚本会打印系统内部给出的开机报告。镜像以快照方式打开，不会被改动。
+
+## 浏览器版 QEMU
+`qemu/build.sh` 用 Docker 编译 `qemu-system-aarch64`。`qemu/measure.mjs` 在无头 Chromium 里打开 QEMU 网页，记录开机时间、内存和几项负载。
+
+## 许可
+我们的脚本和文档是 MIT。`qemu/qemu-wasm.patch` 修改的是 qemu-wasm，沿用它的许可。仓库不分发任何系统镜像和内核。
+
+本项目与 Raspberry Pi Ltd 无关联。Raspberry Pi 是 Raspberry Pi Ltd 的商标。
