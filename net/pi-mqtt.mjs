@@ -17,7 +17,7 @@ setInterval(() => { try { peakMB = Math.max(peakMB, +readFileSync('/proc/self/sm
 
 async function node(name, n) {
   const vm = await createKernel({
-    kernel, initrd: null, memory: MEM, net: sw.port(name, [0x52, 0x54, 0, 0x0b, 1, n]),
+    kernel, initrd: null, memoryMiB: MEM, memoryFallbackMiB: [], net: sw.port(name, [0x52, 0x54, 0, 0x0b, 1, n]),
     disks: [await openDisk(process.env.IMG, { snapshot: true })],
     cmdline: 'console=hvc0 loglevel=3 root=/dev/wda rw init=/usr/lib/systemd/systemd systemd.unit=multi-user.target systemd.show_status=0',
   });
@@ -44,11 +44,14 @@ async function node(name, n) {
   const state = await sh('i=0; while [ $i -lt 60 ]; do s=$(systemctl is-system-running 2>/dev/null); case $s in running|degraded) break;; esac; i=$((i+1)); sleep 3; done; echo "state=$s uptime=$(cut -d" " -f1 /proc/uptime)"', 400000);
   console.log(at(), name, 'booted:', state.match(/state=\S+ uptime=\S+/)?.[0]);
   await sh(`hostname ${name}; nmcli device set eth0 managed no; sleep 2; ip addr flush dev eth0; ip link set eth0 up; ip addr add 10.9.0.${n}/24 dev eth0`);
+  // a misspelt SDK option is silently ignored (the default is 2048 MiB), so check what the node really got
+  const total = +(await sh("awk '/MemTotal/{print int($2/1024)}' /proc/meminfo"));
+  if (!(total > MEM * 0.8 && total <= MEM)) throw new Error(`${name}: asked for ${MEM} MiB, the node sees ${total} MiB`);
   return { sh, name };
 }
 
 const [gateway, sensor] = [await node('gateway', 1), await node('sensor', 2)];
-for (const n of [gateway, sensor]) console.log(n.name, await n.sh("grep PRETTY /etc/os-release; ip -4 -o addr show eth0 | awk '{print $4}'; free -m | awk '/Mem/{print \"used\",$3,\"available\",$7}'"));
+for (const n of [gateway, sensor]) console.log(n.name, await n.sh("grep PRETTY /etc/os-release; ip -4 -o addr show eth0 | awk '{print $4}'; free -m | awk '/Mem/{print \"total\",$2,\"used\",$3,\"available\",$7}'"));
 console.log('--- sensor pings gateway'); console.log(await sensor.sh('ping -c 3 -W 3 10.9.0.1 | tail -3'));
 for (const n of [gateway, sensor]) {
   await n.sh('rm -f /tmp/m.b64');

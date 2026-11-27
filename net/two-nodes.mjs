@@ -9,7 +9,7 @@ const sw = new VirtualSwitch();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function node(name, n) {
-  const vm = await createKernel({ kernel, net: sw.port(name, [0x52, 0x54, 0, 0x0b, 0, n]), memory: 128, cmdline: 'console=hvc0 rdinit=/init' });
+  const vm = await createKernel({ kernel, net: sw.port(name, [0x52, 0x54, 0, 0x0b, 0, n]), memoryMiB: 128, memoryFallbackMiB: [], cmdline: 'console=hvc0 rdinit=/init' });
   let out = ''; const dec = new TextDecoder();
   vm.onOutput((b) => { out += dec.decode(b, { stream: true }); });
   let seq = 0;
@@ -24,6 +24,9 @@ async function node(name, n) {
   };
   const t0 = Date.now(); while (!/[#$] ?$/.test(out.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '').trimEnd() + ' ') && Date.now() - t0 < 30000) await sleep(100);
   await sh(`ip addr flush dev eth0 2>/dev/null; ip link set eth0 up && ip addr add 10.9.0.${n}/24 dev eth0`);
+  const total = +(await sh("awk '/MemTotal/{print int($2/1024)}' /proc/meminfo"));
+  if (!(total > 64 && total <= 128)) throw new Error(`${name}: asked for 128 MiB, the node sees ${total} MiB`);
+  console.log(`${name}: ${total} MiB total`);
   return { vm, sh, name };
 }
 
