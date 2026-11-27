@@ -14,7 +14,16 @@ install -m 755 "$HERE/guest/report.sh" "$M/usr/local/bin/tabboard-report.sh"
 install -m 644 "$HERE/guest/tabboard-report.service" "$M/etc/systemd/system/tabboard-report.service"
 mkdir -p "$M/etc/systemd/system/multi-user.target.wants"
 ln -sf ../tabboard-report.service "$M/etc/systemd/system/multi-user.target.wants/tabboard-report.service"
-# 3. services that wait for hardware or a network this virtual node does not have
+# 3. root is logged in on the virtual console, so a script (or you) can drive the node. The console is only
+#    reachable by whoever runs the emulator; set CONSOLE_LOGIN=0 to keep the normal login prompt
+if [ "${CONSOLE_LOGIN:-1}" = 1 ]; then
+  mkdir -p "$M/etc/systemd/system/serial-getty@hvc0.service.d"
+  printf '[Service]
+ExecStart=
+ExecStart=-/usr/sbin/agetty --autologin root --keep-baud 115200,57600,38400,9600 - xterm
+' > "$M/etc/systemd/system/serial-getty@hvc0.service.d/autologin.conf"
+fi
+# 4. services that wait for hardware or a network this virtual node does not have
 if [ "${TRIM:-1}" = 1 ]; then
   for u in systemd-networkd-wait-online.service userconfig.service rpi-eeprom-update.service dev-zram0.swap systemd-zram-setup@zram0.service; do
     ln -sf /dev/null "$M/etc/systemd/system/$u"

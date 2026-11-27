@@ -22,7 +22,7 @@
 | QEMU 网页版运行树莓派内核 | 上游的在线示例能在无头 Chromium 里开机 |
 | 我们自己编的 QEMU 网页版 | 能编译，还没运行过 |
 | 浏览器里的 Linux 节点 | 还没有 |
-| 两个节点接虚拟网络 | 还没有 |
+| 两个节点接虚拟网络（ping、TCP、MQTT、拔网线） | 在 Node.js 下可以 |
 | 虚拟 GPIO / I2C / SPI、单片机节点、网页界面、代理 | 还没有 |
 
 测量数据和它的局限见 [docs/RESULTS.zh-CN.md](docs/RESULTS.zh-CN.md)。
@@ -37,6 +37,19 @@ UNKERNEL=/path/to/unkernel KERNEL=/path/to/tabdroid-kernel-v0.1.0.wasm scripts/p
 ```
 
 脚本会打印系统内部给出的开机报告。镜像以快照方式打开，不会被改动。
+
+## 两个节点接虚拟交换机
+`net/switch.mjs` 是一个小型的学习式以太网交换机，每个端口就是一个 unkernel 网络设备，所以不用改 unkernel。
+
+```sh
+export UNKERNEL=/path/to/unkernel KERNEL=/path/to/tabdroid-kernel-v0.1.0.wasm
+node net/two-nodes.mjs                        # 两个 busybox 节点：ping、TCP 传 4MB、拔掉一个端口
+IMG=out/rpios-node.ext4 node net/pi-mqtt.mjs  # 两个树莓派系统节点：传感器节点用 MQTT 把数据发给网关节点
+```
+
+`examples/mqtt` 里的 MQTT 服务端是只用 Python 标准库写的演示版（QoS 0），没有和其他 MQTT 软件对接测试过。节点目前上不了外网。
+
+`pi-prepare.sh` 让节点的虚拟控制台自动以 root 登录，方便脚本操作（`CONSOLE_LOGIN=0` 可关闭）。
 
 ## 浏览器版 QEMU
 `qemu/build.sh` 用 Docker 编译 `qemu-system-aarch64`。`qemu/measure.mjs` 在无头 Chromium 里打开 QEMU 网页，记录开机时间、内存和几项负载。

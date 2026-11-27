@@ -22,7 +22,7 @@ Tabboard emulates a generic arm64 Linux computer on its light nodes, **not Raspb
 | Raspberry Pi kernel in QEMU-wasm | The upstream online demo boots in headless Chromium |
 | Our own QEMU-wasm build | Compiles; not yet run |
 | Linux node in the browser | Not yet |
-| Two nodes on a virtual network | Not yet |
+| Two nodes on a virtual network (ping, TCP, MQTT, unplugging a port) | Works under Node.js |
 | Virtual GPIO / I2C / SPI, microcontroller nodes, web UI, agent | Not yet |
 
 Measurements and their limits: [docs/RESULTS.zh-CN.md](docs/RESULTS.zh-CN.md) (Chinese).
@@ -37,6 +37,19 @@ UNKERNEL=/path/to/unkernel KERNEL=/path/to/tabdroid-kernel-v0.1.0.wasm scripts/p
 ```
 
 It prints a boot report from inside the system. The image is opened in snapshot mode and is not modified.
+
+## Two nodes on a virtual switch
+`net/switch.mjs` is a small learning Ethernet switch; each port is an unkernel network device, so unkernel needs no changes.
+
+```sh
+export UNKERNEL=/path/to/unkernel KERNEL=/path/to/tabdroid-kernel-v0.1.0.wasm
+node net/two-nodes.mjs                        # two busybox nodes: ping, 4 MiB over TCP, unplug a port
+IMG=out/rpios-node.ext4 node net/pi-mqtt.mjs  # two Raspberry Pi OS nodes: a sensor publishes MQTT to a gateway
+```
+
+The MQTT broker in `examples/mqtt` is a minimal demo written with the Python standard library (QoS 0); it has not been tested against other MQTT software. The nodes have no route to the internet.
+
+`pi-prepare.sh` logs root in on the node's virtual console so that scripts can drive it (`CONSOLE_LOGIN=0` turns that off).
 
 ## QEMU in the browser
 `qemu/build.sh` builds `qemu-system-aarch64` with Docker. `qemu/measure.mjs` opens a QEMU-wasm page in headless Chromium and records boot time, memory and a few workloads.

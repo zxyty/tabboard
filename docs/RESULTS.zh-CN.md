@@ -17,6 +17,18 @@
 仓库脚本复现过一次（全新目录、Tabdroid v0.1.0 发布页的内核、128MB）：40.09s 启动流程结束，墙钟 42s，PSS 389MB。
 主机内存是 Node 下的数字，浏览器里会不同，还没测。
 
+## 两个节点组网（Node.js 下）
+虚拟交换机 `net/switch.mjs` 接在 unkernel 公开的 `NetDevice` 接口上（`send()` 拿到虚拟机发出的帧，`Kernel.receiveFrame()` 送进另一台），unkernel 没有改动。静态 IP，没有外网。
+
+| 测试（各一次） | 结果 |
+|---|---|
+| 两个 busybox 节点互 ping（各 4 包） | 全部收到，往返 0.2–2.2ms |
+| TCP 传 4MB 随机数据 | 两边 sha256 一致（发送端计时不可信，没记速度） |
+| 拔掉一个端口再插回 | 丢包 100% → 0% |
+| 两个树莓派系统节点（各 256MB，用仓库脚本做的镜像） | 启动流程结束于内核时间 45s / 43s，依次启动共 90s；ping 0% 丢包；传感器发 5 条 MQTT，网关按序收到 5 条；整个 node 进程 PSS 峰值约 850MB |
+
+踩过的坑：用 `systemd.debug_shell` 取得命令行时，系统一直停在 `initializing`（原因没细查），改成控制台自动登录后正常。
+
 ## QEMU 网页版在线示例（无头 Chromium，跑两次）
 `ktock.github.io/qemu-wasm-demo/raspi3ap.html`：树莓派内核 6.1.21-v8 + BusyBox，示例参数 `-nic none`、512MB、4 核。
 到命令行 55s / 57s；认出 Raspberry Pi 3 Model B+；有 `/dev/gpiochip0`、`1`，没有 i2c、spidev 节点；浏览器进程 PSS 峰值约 2.0GB（编译参数预留 2300MB）。
@@ -38,5 +50,5 @@
 `build.sh` 这个整理过的版本本身没有重新跑过。**编出来的 QEMU 还没在浏览器里运行过。**
 
 ## 还没验证
-浏览器里运行 Linux 节点；两个节点组网；节点联网和 `apt install`；虚拟 GPIO / I2C / SPI；寄存器层兼容；单片机节点；
+浏览器里运行 Linux 节点和组网；节点上外网和 `apt install`；虚拟 GPIO / I2C / SPI；寄存器层兼容；单片机节点；
 用自己编的 QEMU 启动树莓派官方内核和系统盘（系统分区约 2.4GB，不能像示例那样整个预加载进页面）。
