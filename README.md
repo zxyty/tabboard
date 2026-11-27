@@ -4,7 +4,9 @@
 
 [中文说明](README.zh-CN.md)
 
-> **Early experiments.** There is no browser app yet. What works today are the feasibility steps below, run from the command line. Read "Status" before expecting anything.
+> **Early experiments.** A first page runs two Linux nodes in a browser tab; most of the idea below does not exist yet. Read "Status" before expecting anything.
+
+<p align="center"><img src="docs/images/lab.png" alt="Two Raspberry Pi OS nodes in one browser tab: the sensor publishes five MQTT readings and the gateway receives them" width="860"></p>
 
 ## The idea
 - **Linux nodes** — [unkernel](https://github.com/pithings/unkernel) (Linux compiled to WebAssembly, only user programs emulated) running the user space of Raspberry Pi OS. Light enough that several should fit in one page.
@@ -21,9 +23,9 @@ Tabboard emulates a generic arm64 Linux computer on its light nodes, **not Raspb
 | `gpiozero` / `lgpio` | Import; there are no virtual pins yet |
 | Raspberry Pi kernel in QEMU-wasm | The upstream online demo boots in headless Chromium |
 | Our own QEMU-wasm build | Compiles; not yet run |
-| Linux node in the browser | Not yet |
+| Two Linux nodes in a browser page, with the MQTT demo and a pluggable cable | Works in headless Chromium; the page is a bare prototype |
 | Two nodes on a virtual network (ping, TCP, MQTT, unplugging a port) | Works under Node.js |
-| Virtual GPIO / I2C / SPI, microcontroller nodes, web UI, agent | Not yet |
+| Virtual GPIO / I2C / SPI, microcontroller nodes, a real UI, agent | Not yet |
 
 Measurements and their limits: [docs/RESULTS.zh-CN.md](docs/RESULTS.zh-CN.md) (Chinese).
 
@@ -50,6 +52,16 @@ IMG=out/rpios-node.ext4 node net/pi-mqtt.mjs  # two Raspberry Pi OS nodes: a sen
 The MQTT broker in `examples/mqtt` is a minimal demo written with the Python standard library (QoS 0); it has not been tested against other MQTT software. The nodes have no route to the internet.
 
 `pi-prepare.sh` logs root in on the node's virtual console so that scripts can drive it (`CONSOLE_LOGIN=0` turns that off).
+
+## In the browser
+Needs Chrome or Edge 137 or later, and the node image from the steps above.
+
+```sh
+(cd web && npm install)
+KERNEL=/path/to/tabdroid-kernel-v0.1.0.wasm IMG=out/rpios-node.ext4 node web/serve.mjs   # http://127.0.0.1:8770/
+```
+
+The server listens on localhost only (use `ssh -L 8770:127.0.0.1:8770` for a remote machine). The disk is read on demand over HTTP, so a slow link makes booting slow. Each node runs in its own Web Worker; the switch runs in the page. `web/test.mjs` runs the whole check in headless Chromium.
 
 ## QEMU in the browser
 `qemu/build.sh` builds `qemu-system-aarch64` with Docker. `qemu/measure.mjs` opens a QEMU-wasm page in headless Chromium and records boot time, memory and a few workloads.

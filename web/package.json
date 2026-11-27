@@ -1,0 +1,7 @@
+{
+  "name": "tabboard-web",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node serve.mjs", "postinstall": "mkdir -p uk && cp -r node_modules/unkernel/dist/web.mjs node_modules/unkernel/dist/_chunks uk/" },
+  "dependencies": { "unkernel": "0.2.0-261126-fd204d3" }
+}

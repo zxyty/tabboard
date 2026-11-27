@@ -4,7 +4,9 @@
 
 [English](README.md)
 
-> **早期实验阶段。** 网页应用还没有。现在能用的是下面几个命令行下的可行性步骤，请先看“现状”。
+> **早期实验阶段。** 有了第一版页面，能在一个标签页里跑两个 Linux 节点；下面设想的大部分还没做。请先看“现状”。
+
+<p align="center"><img src="docs/images/lab.png" alt="一个浏览器标签页里的两个树莓派系统节点：传感器节点发出 5 条 MQTT 数据，网关节点全部收到" width="860"></p>
 
 ## 设想
 - **Linux 节点**：用 [unkernel](https://github.com/pithings/unkernel)（Linux 内核编译成 WebAssembly，只模拟应用程序）运行树莓派系统的软件。足够轻，预期一页能放几台。
@@ -21,9 +23,9 @@
 | `gpiozero` / `lgpio` | 能导入；还没有虚拟引脚 |
 | QEMU 网页版运行树莓派内核 | 上游的在线示例能在无头 Chromium 里开机 |
 | 我们自己编的 QEMU 网页版 | 能编译，还没运行过 |
-| 浏览器里的 Linux 节点 | 还没有 |
+| 浏览器页面里两个 Linux 节点，带 MQTT 演示和可插拔的网线 | 在无头 Chromium 里可以；页面只是功能原型 |
 | 两个节点接虚拟网络（ping、TCP、MQTT、拔网线） | 在 Node.js 下可以 |
-| 虚拟 GPIO / I2C / SPI、单片机节点、网页界面、代理 | 还没有 |
+| 虚拟 GPIO / I2C / SPI、单片机节点、完整界面、代理 | 还没有 |
 
 测量数据和它的局限见 [docs/RESULTS.zh-CN.md](docs/RESULTS.zh-CN.md)。
 
@@ -50,6 +52,16 @@ IMG=out/rpios-node.ext4 node net/pi-mqtt.mjs  # 两个树莓派系统节点：�
 `examples/mqtt` 里的 MQTT 服务端是只用 Python 标准库写的演示版（QoS 0），没有和其他 MQTT 软件对接测试过。节点目前上不了外网。
 
 `pi-prepare.sh` 让节点的虚拟控制台自动以 root 登录，方便脚本操作（`CONSOLE_LOGIN=0` 可关闭）。
+
+## 在浏览器里运行
+需要 Chrome 或 Edge 137 以上，以及上面步骤做出的节点镜像。
+
+```sh
+(cd web && npm install)
+KERNEL=/path/to/tabdroid-kernel-v0.1.0.wasm IMG=out/rpios-node.ext4 node web/serve.mjs   # http://127.0.0.1:8770/
+```
+
+服务只监听本机（远程机器用 `ssh -L 8770:127.0.0.1:8770` 转发）。磁盘通过 HTTP 按需读取，网络慢时开机会很慢。每个节点跑在自己的 Web Worker 里，交换机跑在页面里。`web/test.mjs` 在无头 Chromium 里走完整套检查。
 
 ## 浏览器版 QEMU
 `qemu/build.sh` 用 Docker 编译 `qemu-system-aarch64`。`qemu/measure.mjs` 在无头 Chromium 里打开 QEMU 网页，记录开机时间、内存和几项负载。

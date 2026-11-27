@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tabboard</title>
+<style>
+  :root { color-scheme: dark; --bg: #0c0d10; --card: #14161a; --line: #262a31; --text: #e8eaed; --dim: #8d949e; --ok: #6ee7a8; --run: #f5c451; --bad: #ff8a80; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, sans-serif; display: flex; flex-direction: column; gap: 14px; padding: 16px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  h1 { font-size: 16px; margin: 0 8px 0 0; } header small { color: var(--dim); margin-right: auto; }
+  button { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; cursor: pointer; }
+  button.primary { background: #fff; color: #111; border-color: #fff; }
+  button:disabled { opacity: .4; cursor: default; }
+  .bench { display: grid; grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr); gap: 0; align-items: stretch; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; }
+  .node h2 { margin: 0; padding: 10px 14px; font-size: 14px; display: flex; gap: 10px; align-items: center; border-bottom: 1px solid var(--line); }
+  .node h2 span.meta { color: var(--dim); font-weight: 400; font-size: 12px; margin-left: auto; }
+  .state { font-size: 12px; font-weight: 400; color: var(--dim); }
+  .state[data-kind=ok] { color: var(--ok); } .state[data-kind=run] { color: var(--run); } .state[data-kind=bad] { color: var(--bad); }
+  pre { margin: 0; padding: 10px 14px; height: max(260px, calc(100vh - 420px)); overflow: auto; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all; color: #cfd4da; }
+  form { display: flex; border-top: 1px solid var(--line); }
+  form input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--text); padding: 9px 14px; font: 12px ui-monospace, Consolas, monospace; outline: none; }
+  .wire { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--dim); font-size: 12px; }
+  .wire i { width: 100%; height: 2px; background: var(--ok); }
+  .wire[data-up=false] i { background: repeating-linear-gradient(90deg, var(--bad) 0 8px, transparent 8px 18px); }
+  #events { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; height: 200px; overflow: auto; font: 12px/1.6 ui-monospace, Consolas, monospace; }
+  #events .ok { color: var(--ok); } #events .bad { color: var(--bad); } #events .msg { color: #9cc8ff; }
+  @media (max-width: 760px) { .bench { grid-template-columns: minmax(0, 1fr); } .wire { flex-direction: row; padding: 8px 0; } .wire i { width: 40px; } pre { height: 220px; } header small { flex-basis: 100%; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tabboard</h1><small>两个 Linux 节点，一台虚拟交换机</small>
+  <button id="start" class="primary">启动节点</button>
+  <button id="demo" disabled>跑 MQTT 演示</button>
+  <button id="cable" disabled>拔掉 sensor 网线</button>
+</header>
+<main class="bench">
+  <section class="node">
+    <h2>gateway <span class="state" id="state-gateway">未启动</span><span class="meta" id="meta-gateway"></span></h2>
+    <pre id="term-gateway"></pre>
+    <form id="form-gateway"><input placeholder="在 gateway 里执行命令" autocomplete="off"></form>
+  </section>
+  <div class="wire" id="wire" data-up="true"><i></i><span>交换机 <b id="frames">0</b> 帧</span></div>
+  <section class="node">
+    <h2>sensor <span class="state" id="state-sensor">未启动</span><span class="meta" id="meta-sensor"></span></h2>
+    <pre id="term-sensor"></pre>
+    <form id="form-sensor"><input placeholder="在 sensor 里执行命令" autocomplete="off"></form>
+  </section>
+</main>
+<div id="events" aria-live="polite"></div>
+<script type="module" src="./lab.js"></script>
+</body>
+</html>

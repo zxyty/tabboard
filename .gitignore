@@ -8,3 +8,6 @@ out/
 node_modules/
 *.key
 .env
+web/uk/
+package-lock.json
+!docs/images/*.png
