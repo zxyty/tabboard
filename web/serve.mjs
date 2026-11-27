@@ -13,8 +13,11 @@ const HIDDEN = /^web\/node_modules\/(?!three\/)/; // only three.js is needed by 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm', '.py': 'text/plain; charset=utf-8' };
 let agent = null;
 try { agent = await import('./agentd.mjs'); } catch (e) { console.log('AI agent disabled:', e.message); }
+// the nodes' internet access from the page goes through this Wisp relay (public addresses only, see wisp-server.mjs)
+let wisp = null;
+if (process.env.INTERNET !== '0') { try { wisp = (await import('./wisp-server.mjs')).wispServer({ log: console.log }); } catch (e) { console.log('internet relay disabled:', e.message); } }
 
-http.createServer(async (req, res) => {
+const server = http.createServer(async (req, res) => {
   let url;
   try { url = new URL(req.url, 'http://x'); url.pathname = decodeURIComponent(url.pathname); } catch { res.writeHead(400).end(); return; }
   const p = url.pathname;
@@ -47,4 +50,8 @@ http.createServer(async (req, res) => {
     res.writeHead(status, headers);
     if (req.method === 'HEAD') res.end(); else fs.createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
   });
-}).listen(PORT, '127.0.0.1', () => console.log(`Tabboard: http://127.0.0.1:${PORT}/`));
+});
+server.on('upgrade', (req, socket, head) => {
+  if (wisp && new URL(req.url, 'http://x').pathname === '/wisp/') wisp.upgrade(req, socket, head); else socket.destroy();
+});
+server.listen(PORT, '127.0.0.1', () => console.log(`Tabboard: http://127.0.0.1:${PORT}/${wisp ? ' (nodes can reach the internet)' : ''}`));

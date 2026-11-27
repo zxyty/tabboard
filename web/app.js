@@ -2,6 +2,7 @@
 import { VirtualSwitch } from '../net/switch.mjs';
 import { nodeConsole, clean, PI_CMDLINE } from '../net/console.mjs';
 import { Bench } from '../lab/bench.mjs';
+import { attachRouter } from '../net/router.mjs';
 import { createScene } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
@@ -281,6 +282,12 @@ async function boot() {
     workers[name] = worker; cons[name] = con; state.power[name] = { power: 'boot', progress: 0 };
     return Promise.race([con.piReady(project.nodes[name].ip, MEM), failure]).then((info) => { state.power[name] = { power: 'ready', progress: 1 }; return info; });
   });
+  // the router at 10.9.0.254 takes the nodes to the internet through the server's Wisp relay
+  try {
+    const { NetStack, wispBackend } = await import('./uk/web.mjs');
+    const wispUrl = new URL('/wisp/', location.href); wispUrl.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    attachRouter(sw, { NetStack, backend: wispBackend(wispUrl.href) });
+  } catch (e) { toast('节点暂时上不了外网：' + e.message); }
   bench = new Bench({ sw, nodes: cons, project, files });
   bench.on(onBenchEvent);
   try {
@@ -390,4 +397,4 @@ document.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { if (!
 
 openFile(state.current); renderTests(); renderChips(); refreshControls();
 if (!crossOriginIsolated || !('Suspending' in WebAssembly)) { $('boot').disabled = true; toast('这个浏览器不支持：需要 Chrome 或 Edge 137 以上，并通过 serve.mjs 打开', 15000); }
-window.tb = { boot, runTest, ask, state, results, files, get bench() { return bench; } };
+window.tb = { boot, runTest, ask, state, results, files, sh: (n, c, limit = 600000) => cons[n].sh(c, limit), get bench() { return bench; } };

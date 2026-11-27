@@ -20,7 +20,7 @@ export class Bench {
     Object.assign(this, { sw, nodes, project, files });
     this.events = []; this.frames = []; this.listeners = new Set(); this.t0 = performance.now(); this.running = null;
     this.deployed = {};
-    const names = Object.fromEntries(Object.entries(project.nodes).map(([n, d]) => [d.ip, n]));
+    const names = { '10.9.0.254': 'router', ...Object.fromEntries(Object.entries(project.nodes).map(([n, d]) => [d.ip, n])) };
     this.nameOf = (ip) => names[ip] ?? ip;
     sw.onFrame = (frame, info) => this.capture(frame, info);
   }

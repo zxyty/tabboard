@@ -14,6 +14,14 @@ install -m 755 "$HERE/guest/report.sh" "$M/usr/local/bin/tabboard-report.sh"
 install -m 644 "$HERE/guest/tabboard-report.service" "$M/etc/systemd/system/tabboard-report.service"
 mkdir -p "$M/etc/systemd/system/multi-user.target.wants"
 ln -sf ../tabboard-report.service "$M/etc/systemd/system/multi-user.target.wants/tabboard-report.service"
+# 2b. the virtual board: GPIO chip and board information (guest/board.sh)
+install -m 755 "$HERE/guest/board.sh" "$M/usr/local/sbin/tabboard-board.sh"
+install -m 644 "$HERE/guest/tabboard-board.service" "$M/etc/systemd/system/tabboard-board.service"
+mkdir -p "$M/etc/systemd/system/sysinit.target.wants"
+ln -sf ../tabboard-board.service "$M/etc/systemd/system/sysinit.target.wants/tabboard-board.service"
+# 2c. faster apt on an emulated CPU: no manual-page index rebuilds, no manuals or docs from new packages
+rm -f "$M/var/lib/man-db/auto-update"
+printf 'path-exclude=/usr/share/man/*\npath-exclude=/usr/share/doc/*\npath-include=/usr/share/doc/*/copyright\npath-exclude=/usr/share/info/*\n' > "$M/etc/dpkg/dpkg.cfg.d/tabboard-nodoc"
 # 3. root is logged in on the virtual console, so a script (or you) can drive the node. The console is only
 #    reachable by whoever runs the emulator; set CONSOLE_LOGIN=0 to keep the normal login prompt
 if [ "${CONSOLE_LOGIN:-1}" = 1 ]; then
@@ -25,7 +33,10 @@ ExecStart=-/usr/sbin/agetty --autologin root --keep-baud 115200,57600,38400,9600
 fi
 # 4. services that wait for hardware or a network this virtual node does not have
 if [ "${TRIM:-1}" = 1 ]; then
-  for u in systemd-networkd-wait-online.service userconfig.service rpi-eeprom-update.service dev-zram0.swap systemd-zram-setup@zram0.service; do
+  # the apt timers update and upgrade in the background after boot and hold the package lock, so the
+  # developer's own apt-get would wait on them; a bench node installs only what it is asked to
+  for u in systemd-networkd-wait-online.service userconfig.service rpi-eeprom-update.service dev-zram0.swap systemd-zram-setup@zram0.service \
+           apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service unattended-upgrades.service man-db.timer; do
     ln -sf /dev/null "$M/etc/systemd/system/$u"
   done
   touch "$M/etc/cloud/cloud-init.disabled"

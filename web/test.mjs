@@ -49,6 +49,16 @@ try {
   const tests0 = await evaluate("JSON.stringify([...tb.files].filter(([k]) => k.startsWith('tests/')))");
   await evaluate('tb.boot()');
   console.log(at(), 'boot:', await evaluate("document.getElementById('boot').textContent"), '| ready', await evaluate('tb.state.ready'));
+  if (process.argv.includes('--net')) {
+    for (const [title, cmd] of [['DNS', 'getent hosts pypi.org deb.debian.org | head -3'], ['HTTPS', "python3 -c \"import urllib.request as u; r = u.urlopen(u.Request('https://pypi.org/simple/paho-mqtt/', headers={'User-Agent': 'tabboard'}), timeout=60); print(r.status, len(r.read()))\" 2>&1 | tail -1"],
+      ['apt install', 'python3 -m pip --version 2>&1 | tail -1; DEBIAN_FRONTEND=noninteractive apt-get update -qq 2>&1 | tail -1; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends mosquitto-clients 2>&1 | tail -1; mosquitto_pub --help 2>&1 | head -1'], ['blocked: the server itself', "python3 -c \"import urllib.request as u; u.urlopen('http://10.9.0.254:8770/', timeout=10)\" 2>&1 | tail -1"]]) {
+      const s0 = Date.now(); const out = await evaluate(`tb.sh('sensor', ${JSON.stringify(cmd)})`);
+      console.log(at(), `== ${title} (${((Date.now() - s0) / 1000).toFixed(1)}s)`);
+      console.log(out.split('\n').slice(-4).join('\n'));
+    }
+    await evaluate("document.querySelector('[data-tab=frames]').click()"); await sleep(800); await shot('net-frames');
+    process.exit(0);
+  }
   const r1 = await evaluate("tb.runTest('tests/gateway-restart.json')");
   console.log(at(), 'gateway-restart with the original code:', JSON.stringify(r1));
   await sleep(1500); await shot('1-failed');

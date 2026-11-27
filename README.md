@@ -25,7 +25,10 @@ Tabboard emulates a generic arm64 Linux computer on its light nodes, **not Raspb
 | Our own QEMU-wasm build | Compiles; not yet run |
 | Two Linux nodes in a browser page, with the MQTT demo and a pluggable cable | Works in headless Chromium; the page is a bare prototype |
 | Two nodes on a virtual network (ping, TCP, MQTT, unplugging a port) | Works under Node.js |
-| Virtual GPIO / I2C / SPI, microcontroller nodes, a real UI, agent | Not yet |
+| Internet for the nodes (apt, HTTPS) through a router on the virtual switch | Works under Node.js and in headless Chromium (via the server's Wisp relay) |
+| Simulated GPIO (libgpiod, gpiozero LED/Button, edge events) and I2C (i2c-tools, smbus2) | Works under Node.js with the Tabboard kernel; not yet wired to the page |
+| Workbench page with tests, timeline, frames and an AI agent | Works in headless Chromium |
+| SPI, microcontroller nodes, more than two nodes in a page | Not yet |
 
 Measurements and their limits: [docs/RESULTS.zh-CN.md](docs/RESULTS.zh-CN.md) (Chinese).
 

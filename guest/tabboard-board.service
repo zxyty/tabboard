@@ -1,0 +1,13 @@
+[Unit]
+Description=Tabboard virtual board (GPIO chip and board information)
+DefaultDependencies=no
+After=sys-kernel-config.mount local-fs.target
+Before=sysinit.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/tabboard-board.sh
+
+[Install]
+WantedBy=sysinit.target
