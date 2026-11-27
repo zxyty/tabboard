@@ -1,0 +1,10 @@
+{
+  "name": "正常上报",
+  "about": "没有故障：12 条读数都要到网关。",
+  "steps": [
+    { "at": 0, "start": "gateway" },
+    { "at": 2, "start": "sensor" }
+  ],
+  "expect": { "node": "gateway", "file": "/var/lib/greenhouse/received.jsonl", "seq": [1, 12] },
+  "timeout": 30
+}

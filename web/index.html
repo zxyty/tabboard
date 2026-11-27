@@ -4,53 +4,114 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tabboard</title>
-<style>
-  :root { color-scheme: dark; --bg: #0c0d10; --card: #14161a; --line: #262a31; --text: #e8eaed; --dim: #8d949e; --ok: #6ee7a8; --run: #f5c451; --bad: #ff8a80; }
-  * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, sans-serif; display: flex; flex-direction: column; gap: 14px; padding: 16px; }
-  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-  h1 { font-size: 16px; margin: 0 8px 0 0; } header small { color: var(--dim); margin-right: auto; }
-  button { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; cursor: pointer; }
-  button.primary { background: #fff; color: #111; border-color: #fff; }
-  button:disabled { opacity: .4; cursor: default; }
-  .bench { display: grid; grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr); gap: 0; align-items: stretch; }
-  .node { background: var(--card); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; }
-  .node h2 { margin: 0; padding: 10px 14px; font-size: 14px; display: flex; gap: 10px; align-items: center; border-bottom: 1px solid var(--line); }
-  .node h2 span.meta { color: var(--dim); font-weight: 400; font-size: 12px; margin-left: auto; }
-  .state { font-size: 12px; font-weight: 400; color: var(--dim); }
-  .state[data-kind=ok] { color: var(--ok); } .state[data-kind=run] { color: var(--run); } .state[data-kind=bad] { color: var(--bad); }
-  pre { margin: 0; padding: 10px 14px; height: max(260px, calc(100vh - 420px)); overflow: auto; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all; color: #cfd4da; }
-  form { display: flex; border-top: 1px solid var(--line); }
-  form input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--text); padding: 9px 14px; font: 12px ui-monospace, Consolas, monospace; outline: none; }
-  .wire { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--dim); font-size: 12px; }
-  .wire i { width: 100%; height: 2px; background: var(--ok); }
-  .wire[data-up=false] i { background: repeating-linear-gradient(90deg, var(--bad) 0 8px, transparent 8px 18px); }
-  #events { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; height: 200px; overflow: auto; font: 12px/1.6 ui-monospace, Consolas, monospace; }
-  #events .ok { color: var(--ok); } #events .bad { color: var(--bad); } #events .msg { color: #9cc8ff; }
-  @media (max-width: 760px) { .bench { grid-template-columns: minmax(0, 1fr); } .wire { flex-direction: row; padding: 8px 0; } .wire i { width: 40px; } pre { height: 220px; } header small { flex-basis: 100%; } }
-</style>
+<script type="importmap">{ "imports": { "three": "./node_modules/three/build/three.module.js", "three/examples/jsm/": "./node_modules/three/examples/jsm/" } }</script>
+<link rel="stylesheet" href="./app.css">
 </head>
 <body>
-<header>
-  <h1>Tabboard</h1><small>两个 Linux 节点，一台虚拟交换机</small>
-  <button id="start" class="primary">启动节点</button>
-  <button id="demo" disabled>跑 MQTT 演示</button>
-  <button id="cable" disabled>拔掉 sensor 网线</button>
+<header class="top">
+  <div class="brand">
+    <svg width="24" height="24" viewBox="0 0 26 26" aria-hidden="true"><rect x="2" y="5" width="22" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="13" r="2.2" fill="#4de1ff"/><circle cx="18" cy="13" r="2.2" fill="#ffb547"/><path d="M10.5 13h5" stroke="currentColor" stroke-width="1.8"/></svg>
+    <b>Tabboard</b>
+  </div>
+  <span class="crumb" id="projName">项目</span>
+  <div class="chips" id="nodeChips"></div>
+  <div class="actions">
+    <button id="boot" class="primary">启动节点</button>
+    <button id="runAll" disabled>运行全部测试</button>
+    <button id="ciBtn" disabled title="在命令行或 CI 里无界面运行同样的测试">导出 CI 命令</button>
+  </div>
 </header>
+
 <main class="bench">
-  <section class="node">
-    <h2>gateway <span class="state" id="state-gateway">未启动</span><span class="meta" id="meta-gateway"></span></h2>
-    <pre id="term-gateway"></pre>
-    <form id="form-gateway"><input placeholder="在 gateway 里执行命令" autocomplete="off"></form>
+  <aside class="side" aria-label="项目">
+    <section>
+      <h2>节点与文件</h2>
+      <ul id="fileTree" class="tree"></ul>
+    </section>
+    <section>
+      <h2>测试</h2>
+      <ul id="testList" class="tests"></ul>
+    </section>
+  </aside>
+
+  <section class="editor" aria-label="代码编辑器">
+    <div class="edbar">
+      <span id="edPath" class="mono">—</span>
+      <span id="edNodes" class="dim"></span>
+      <span id="edState" class="badge"></span>
+      <span class="grow"></span>
+      <button id="revert" disabled>撤销修改</button>
+      <button id="deployBtn" disabled>部署到节点</button>
+    </div>
+    <div id="agentEdit" class="agentedit" hidden></div>
+    <div class="edwrap">
+      <pre id="gutter" class="gutter" aria-hidden="true"></pre>
+      <textarea id="code" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="文件内容"></textarea>
+    </div>
   </section>
-  <div class="wire" id="wire" data-up="true"><i></i><span>交换机 <b id="frames">0</b> 帧</span></div>
-  <section class="node">
-    <h2>sensor <span class="state" id="state-sensor">未启动</span><span class="meta" id="meta-sensor"></span></h2>
-    <pre id="term-sensor"></pre>
-    <form id="form-sensor"><input placeholder="在 sensor 里执行命令" autocomplete="off"></form>
+
+  <section class="right">
+    <div class="stage">
+      <canvas id="scene" role="img" aria-label="3D 实验台：网关、虚拟交换机、传感器和网线"></canvas>
+      <div class="stagebar" role="group" aria-label="对选中节点注入故障">
+        <span id="selName" class="mono">sensor</span>
+        <button id="fUnplug" disabled>拔网线</button>
+        <button id="fLoss" disabled>丢包 30%</button>
+        <button id="fDelay" disabled>延迟 300ms</button>
+        <button id="fApp" disabled>启动程序</button>
+      </div>
+    </div>
+    <div class="tabs" role="tablist" aria-label="面板">
+      <button role="tab" data-tab="ai" aria-selected="true">AI 助手</button>
+      <button role="tab" data-tab="frames" aria-selected="false">报文 <span id="frameCount" class="dim"></span></button>
+      <button role="tab" data-tab="logs" aria-selected="false">日志</button>
+      <button role="tab" data-tab="shell" aria-selected="false">终端</button>
+    </div>
+    <div class="panel" data-panel="ai">
+      <div id="chat" class="chat" aria-live="polite">
+        <div class="hello" id="hello">
+          <p><b>AI 助手</b> 可以读代码、看报文和日志、改代码、部署并重跑测试。它不会改测试来“通过”。</p>
+          <div class="prompts">
+            <button data-q="网关重启这个测试为什么失败？找出原因并修好，然后跑一遍全部测试。">网关重启测试失败了，找原因并修好</button>
+            <button data-q="这三个测试分别在验证什么？现在的代码在哪些情况下会丢数据？">这几个测试在验证什么？</button>
+            <button data-q="看一下上次测试里交换机抓到的 MQTT 报文，说说传感器和网关之间发生了什么。">解读上次的报文</button>
+          </div>
+          <p class="dim" id="aiInfo"></p>
+        </div>
+      </div>
+      <form id="ask" class="ask">
+        <textarea id="askText" rows="2" placeholder="让 AI 帮你调试，例如：为什么网关重启后数据丢了？" aria-label="给 AI 的消息"></textarea>
+        <button id="askBtn" class="primary" disabled>发送</button>
+      </form>
+    </div>
+    <div class="panel" data-panel="frames" hidden>
+      <div class="filters" role="group" aria-label="按协议筛选">
+        <button data-p="" aria-pressed="true">全部</button><button data-p="MQTT" aria-pressed="false">MQTT</button><button data-p="TCP" aria-pressed="false">TCP</button><button data-p="ICMP" aria-pressed="false">ICMP</button><button data-p="ARP" aria-pressed="false">ARP</button><button data-p="drop" aria-pressed="false">丢弃</button>
+      </div>
+      <div id="frames" class="frames mono"></div>
+    </div>
+    <div class="panel" data-panel="logs" hidden>
+      <div class="filters" role="group" aria-label="选择节点" id="logNodes"></div>
+      <pre id="logs" class="term mono"></pre>
+    </div>
+    <div class="panel" data-panel="shell" hidden>
+      <div class="filters" role="group" aria-label="选择节点" id="shellNodes"></div>
+      <pre id="shellOut" class="term mono"></pre>
+      <form id="shellForm" class="ask"><input id="shellIn" class="mono" placeholder="在节点里执行命令" autocomplete="off" aria-label="命令"><button>执行</button></form>
+    </div>
+  </section>
+
+  <section class="timeline" aria-label="测试时间轴">
+    <div class="tlhead">
+      <b id="tlTitle">时间轴</b>
+      <span id="tlVerdict" class="verdict"></span>
+      <span class="grow"></span>
+      <span class="legend"><i class="d pub"></i>发出 <i class="d ok"></i>网关收到 <i class="d miss"></i>没收到 <i class="b"></i>故障</span>
+    </div>
+    <div class="tlbody"><svg id="tl" preserveAspectRatio="none" role="img" aria-label="时间轴：各节点发出的数据、故障和网关收到的数据"></svg></div>
   </section>
 </main>
-<div id="events" aria-live="polite"></div>
-<script type="module" src="./lab.js"></script>
+<div id="toast" class="toast" role="status" hidden></div>
+<script type="module" src="./app.js"></script>
 </body>
 </html>

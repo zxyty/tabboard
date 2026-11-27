@@ -5,17 +5,16 @@ export const clean = (s) => s.replace(/\x1b\][^\x07]*\x07/g, '').replace(/\x1b\[
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function nodeConsole(name, write) {
-  let out = '', seq = 0;
+  let out = '', seq = 0, chain = Promise.resolve();
   const dec = new TextDecoder();
   const until = async (text, limit, from = 0) => {
     const start = Date.now();
     while (!clean(out.slice(from)).includes(text)) {
       if (Date.now() - start > limit) throw new Error(`${name}: no "${text}" within ${limit / 1000}s\n${clean(out).slice(-1200)}`);
-      await sleep(200);
+      await sleep(100);
     }
   };
-  /** Run one command and return what it printed. */
-  const sh = async (cmd, limit = 90000) => {
+  const run = async (cmd, limit) => {
     const id = ++seq, from = out.length;
     // the marker is split in the typed text, so an echo of the command cannot match it
     write(`${cmd}\necho __END""${id}__\n`);
@@ -23,16 +22,22 @@ export function nodeConsole(name, write) {
     const s = clean(out.slice(from));
     return s.slice(0, s.indexOf(`__END${id}__`)).trim();
   };
+  /** Run one command and return what it printed. Commands run one at a time, in the order they were asked for. */
+  const sh = (cmd, limit = 90000) => {
+    const p = chain.then(() => run(cmd, limit));
+    chain = p.catch(() => {});
+    return p;
+  };
   return {
     name, sh, until,
-    feed: (bytes) => { out += dec.decode(bytes, { stream: true }); },
+    feed: (bytes) => { out += dec.decode(bytes, { stream: true }); if (out.length > 400000) out = out.slice(-200000); },
     get output() { return out; },
     /** For a node made by scripts/pi-prepare.sh: wait for start-up, then set the host name and a static address. */
     async piReady(address, memMiB, limit = 400000) {
       // write nothing before the node reads its console; the boot report ends with UKR-END
       await until('UKR-END', limit);
       await until(':~# ', 60000);
-      write("\nbind 'set enable-bracketed-paste off' 2>/dev/null; stty -echo; PS1=''; export PATH=/usr/sbin:/usr/bin:/sbin:/bin\n");
+      write("\nbind 'set enable-bracketed-paste off' 2>/dev/null; stty -echo; set +m; PS1=''; export PATH=/usr/sbin:/usr/bin:/sbin:/bin\n");
       await sleep(2000);
       await sh(`hostname ${name}; nmcli device set eth0 managed no; sleep 2; ip addr flush dev eth0; ip link set eth0 up; ip addr add ${address}/24 dev eth0`);
       // a misspelt SDK option is silently ignored (the default is 2048 MiB), so check what the node really got
@@ -40,11 +45,11 @@ export function nodeConsole(name, write) {
       if (!(total > memMiB * 0.8 && total <= memMiB)) throw new Error(`${name}: asked for ${memMiB} MiB, the node sees ${total} MiB`);
       return { totalMiB: total, bootSeconds: +(clean(out).match(/UKR state=\S+ at ([\d.]+)/)?.[1] ?? NaN) };
     },
-    /** Write a small text file into the node (the console takes short lines only). */
+    /** Write a file into the node (the console takes lines of limited length, so it goes in base64 pieces). */
     async putFile(path, base64) {
       await sh(`rm -f ${path}.b64`);
-      for (let i = 0; i < base64.length; i += 800) await sh(`echo ${base64.slice(i, i + 800)} >> ${path}.b64`);
-      await sh(`base64 -d ${path}.b64 > ${path}`);
+      for (let i = 0; i < base64.length; i += 1500) await sh(`echo ${base64.slice(i, i + 1500)} >> ${path}.b64`);
+      await sh(`base64 -d ${path}.b64 > ${path} && rm ${path}.b64`);
     },
   };
 }

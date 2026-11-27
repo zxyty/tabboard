@@ -1,5 +1,6 @@
-// Static server for the page: Range requests (the disk is read on demand) and cross-origin isolation.
-// Listens on localhost only.   KERNEL=kernel.wasm IMG=out/rpios-node.ext4 node web/serve.mjs
+// Server for the bench page: static files with Range requests (node disks are read on demand), cross-origin
+// isolation, and the AI agent under /agent/. Listens on localhost only.
+//   KERNEL=kernel.wasm IMG=out/rpios-node.ext4 node web/serve.mjs
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,23 +8,31 @@ import path from 'node:path';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PORT = +(process.env.PORT ?? 8770);
 const ALIAS = { '/web/kernel.wasm': process.env.KERNEL, '/web/node.img': process.env.IMG ?? path.join(ROOT, 'out/rpios-node.ext4') };
-const SERVED = ['web/', 'net/', 'examples/'];
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.py': 'text/plain; charset=utf-8' };
+const SERVED = ['web/', 'net/', 'lab/', 'projects/', 'examples/'];
+const HIDDEN = /^web\/node_modules\/(?!three\/)/; // only three.js is needed by the page
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm', '.py': 'text/plain; charset=utf-8' };
+let agent = null;
+try { agent = await import('./agentd.mjs'); } catch (e) { console.log('AI agent disabled:', e.message); }
 
-http.createServer((req, res) => {
+http.createServer(async (req, res) => {
   let url;
-  try { url = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
-  if (url === '/') { res.writeHead(302, { location: '/web/index.html' }).end(); return; }
-  let file = ALIAS[url];
+  try { url = new URL(req.url, 'http://x'); url.pathname = decodeURIComponent(url.pathname); } catch { res.writeHead(400).end(); return; }
+  const p = url.pathname;
+  if (p === '/') { res.writeHead(302, { location: '/web/index.html' }).end(); return; }
+  if (p.startsWith('/agent/')) {
+    if (agent && await agent.handle(req, res, p, url)) return;
+    res.writeHead(503, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'AI agent is not available on this server' })); return;
+  }
+  let file = ALIAS[p];
   if (!file) {
-    const rel = path.posix.normalize(url).slice(1);
-    if (!SERVED.some((d) => rel.startsWith(d))) { res.writeHead(404).end(); return; }
+    const rel = path.posix.normalize(p).slice(1);
+    if (!SERVED.some((d) => rel.startsWith(d)) || HIDDEN.test(rel) || rel.includes('..')) { res.writeHead(404).end(); return; }
     file = path.join(ROOT, rel);
   }
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) { res.writeHead(404).end(); return; }
     const headers = {
-      'content-type': TYPES[path.extname(url)] ?? 'application/octet-stream', 'accept-ranges': 'bytes', 'cache-control': 'no-store',
+      'content-type': TYPES[path.extname(p)] ?? 'application/octet-stream', 'accept-ranges': 'bytes', 'cache-control': 'no-store',
       'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp',
     };
     const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');

@@ -1,0 +1,11 @@
+{
+  "name": "网线断开 4 秒",
+  "about": "传感器的网线在第 6 秒拔掉，4 秒后插回。读数可以晚到，但一条都不能少。",
+  "steps": [
+    { "at": 0, "start": "gateway" },
+    { "at": 2, "start": "sensor" },
+    { "at": 6, "link": "sensor", "down": 4 }
+  ],
+  "expect": { "node": "gateway", "file": "/var/lib/greenhouse/received.jsonl", "seq": [1, 12] },
+  "timeout": 45
+}

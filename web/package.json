@@ -3,5 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": { "start": "node serve.mjs", "postinstall": "mkdir -p uk && cp -r node_modules/unkernel/dist/web.mjs node_modules/unkernel/dist/_chunks uk/" },
-  "dependencies": { "unkernel": "0.2.0-261126-fd204d3" }
+  "dependencies": {
+    "@langchain/core": "^1.5.1",
+    "@langchain/langgraph": "^1.7.5",
+    "@langchain/openai": "^1.8.5",
+    "three": "0.187.0",
+    "unkernel": "0.2.0-261126-fd204d3",
+    "zod": "^4.6.7"
+  }
 }

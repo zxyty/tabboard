@@ -1,0 +1,20 @@
+{
+  "name": "温室数据上报",
+  "open": "sensor/app.py",
+  "about": "传感器每秒读一次温度，用 MQTT 发给网关；网关记录收到的每一条。",
+  "nodes": {
+    "gateway": {
+      "ip": "10.9.0.1",
+      "role": "网关",
+      "files": { "/opt/app/collector.py": "gateway/collector.py", "/opt/tabboard/mqttlite.py": "lib/mqttlite.py" },
+      "run": "python3 /opt/app/collector.py"
+    },
+    "sensor": {
+      "ip": "10.9.0.2",
+      "role": "传感器",
+      "files": { "/opt/app/app.py": "sensor/app.py", "/opt/tabboard/mqttlite.py": "lib/mqttlite.py" },
+      "run": "python3 /opt/app/app.py"
+    }
+  },
+  "tests": ["tests/normal.json", "tests/link-blip.json", "tests/gateway-restart.json"]
+}

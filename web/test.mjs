@@ -1,17 +1,21 @@
-// End-to-end check of the page in headless Chromium (Linux: memory is read from /proc).
-//   CHROME=/path/to/chrome-headless-shell node web/test.mjs [url]
+// End-to-end check of the bench page in headless Chromium (Linux: memory is read from /proc).
+//   CHROME=/path/to/chrome-headless-shell node web/test.mjs [--agent] [url]
+// Boots the nodes, runs the gateway-restart test with the original code (it must fail), and with --agent
+// asks the AI agent to fix it, then checks that every test passes and that no test file was changed.
 import { spawn } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 
-const url = process.argv[2] ?? 'http://127.0.0.1:8770/web/index.html';
+const withAgent = process.argv.includes('--agent');
+const url = process.argv.find((a) => a.startsWith('http')) ?? 'http://127.0.0.1:8770/web/index.html';
+const shotDir = process.env.SHOTS ?? '.';
+const W = +(process.env.WIDTH ?? 1440), H = +(process.env.HEIGHT ?? 900);
 const profile = '/tmp/tabboard-chrome-' + Date.now();
-const chrome = spawn(process.env.CHROME ?? 'chrome-headless-shell', ['--remote-debugging-port=9335', '--no-sandbox', '--user-data-dir=' + profile, '--window-size=1280,820', 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(process.env.CHROME ?? 'chrome-headless-shell', ['--remote-debugging-port=9335', '--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--user-data-dir=' + profile, `--window-size=${W},${H}`, 'about:blank'], { stdio: 'ignore' });
 process.on('exit', () => chrome.kill());
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = async (p) => (await fetch('http://127.0.0.1:9335' + p)).json();
 for (let i = 0; i < 50; i++) { try { await J('/json/version'); break; } catch { await sleep(200); } }
-const page = (await J('/json/list')).find((t) => t.type === 'page');
-const ws = new WebSocket(page.webSocketDebuggerUrl);
+const ws = new WebSocket((await J('/json/list')).find((t) => t.type === 'page').webSocketDebuggerUrl);
 await new Promise((r) => (ws.onopen = r));
 let id = 0; const pending = new Map();
 ws.onmessage = (m) => {
@@ -20,55 +24,52 @@ ws.onmessage = (m) => {
   else if (d.method === 'Runtime.exceptionThrown') console.log('page error:', (d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text).slice(0, 400));
 };
 const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-let peak = 0, processes = 0;
-// the whole process tree under the browser we started: renderer processes do not carry its command line
-const sample = () => {
+let peak = 0;
+setInterval(() => {
   const parent = new Map();
-  for (const p of readdirSync('/proc')) {
-    if (!/^\d+$/.test(p)) continue;
-    try { const st = readFileSync(`/proc/${p}/stat`, 'utf8'); parent.set(+p, +st.slice(st.lastIndexOf(')') + 2).split(' ')[1]); } catch {}
-  }
+  for (const p of readdirSync('/proc')) { if (!/^\d+$/.test(p)) continue; try { const st = readFileSync(`/proc/${p}/stat`, 'utf8'); parent.set(+p, +st.slice(st.lastIndexOf(')') + 2).split(' ')[1]); } catch {} }
   const inTree = (p) => { for (let i = 0; p && i < 32; i++, p = parent.get(p)) if (p === chrome.pid) return true; return false; };
-  let kb = 0, count = 0;
-  for (const p of parent.keys()) {
-    if (!inTree(p)) continue;
-    try { kb += +(readFileSync(`/proc/${p}/smaps_rollup`, 'utf8').match(/^Pss:\s+(\d+)/m)?.[1] ?? 0); count++; } catch {}
-  }
-  if (Math.round(kb / 1024) > peak) { peak = Math.round(kb / 1024); processes = count; }
-};
-setInterval(sample, 2000).unref();
+  let kb = 0; for (const p of parent.keys()) if (inTree(p)) { try { kb += +(readFileSync(`/proc/${p}/smaps_rollup`, 'utf8').match(/^Pss:\s+(\d+)/m)?.[1] ?? 0); } catch {} }
+  peak = Math.max(peak, Math.round(kb / 1024));
+}, 3000).unref();
 const evaluate = async (expression) => {
   const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
   if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description?.slice(0, 1500) ?? 'evaluation failed');
   return r.result?.result?.value;
 };
-const shot = async (file) => { const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(file, Buffer.from(r.result.data, 'base64')); };
+const shot = async (name) => { const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${shotDir}/${name}.png`, Buffer.from(r.result.data, 'base64')); console.log('shot', name); };
+const t0 = Date.now(), at = () => `${Math.round((Date.now() - t0) / 1000)}s`;
 
 await send('Runtime.enable'); await send('Page.enable');
-await send('Page.navigate', { url }); await sleep(2000);
-let ok = false;
+await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+await send('Page.navigate', { url }); await sleep(3000);
+await shot('0-start');
+let ok = true;
 try {
-  console.log('start:', JSON.stringify(await evaluate('lab.start()')));
-  console.log('demo:', JSON.stringify(await evaluate('lab.demo()')));
-  await sleep(1500);
-  await shot(process.env.SHOT ?? 'tabboard.png');
-  await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true }); await sleep(800);
-  console.log('375px wide: horizontal overflow =', await evaluate('document.documentElement.scrollWidth - innerWidth'), 'px');
-  if (process.env.SHOT) await shot(process.env.SHOT.replace('.png', '-375.png'));
-  await send('Emulation.clearDeviceMetricsOverride');
-  await evaluate('lab.cable(false)');
-  const down = await evaluate('lab.ping()');
-  await evaluate('lab.cable(true)');
-  const up = await evaluate('lab.ping()');
-  const again = await evaluate('lab.demo()');
-  console.log(`cable out: ${down}% loss; back: ${up}% loss; demo again: ${JSON.stringify(again)}`);
-  console.log('switch:', JSON.stringify(await evaluate('lab.stats()')));
-  ok = down === 100 && up === 0 && again.received === 5;
-} catch (e) {
-  console.log('FAILED:', e.message);
-  await shot(process.env.SHOT ?? 'tabboard.png');
-  console.log(await evaluate("[...document.querySelectorAll('#events div')].map(e => e.textContent).join('\\n') + '\\n--- gateway\\n' + document.getElementById('term-gateway').textContent.slice(-800)"));
-}
-console.log(`peak browser memory (PSS, ${processes} processes): ${peak} MB`);
+  const tests0 = await evaluate("JSON.stringify([...tb.files].filter(([k]) => k.startsWith('tests/')))");
+  await evaluate('tb.boot()');
+  console.log(at(), 'boot:', await evaluate("document.getElementById('boot').textContent"), '| ready', await evaluate('tb.state.ready'));
+  const r1 = await evaluate("tb.runTest('tests/gateway-restart.json')");
+  console.log(at(), 'gateway-restart with the original code:', JSON.stringify(r1));
+  await sleep(1500); await shot('1-failed');
+  if (r1.pass) { console.log('UNEXPECTED: the original code passed'); ok = false; }
+  await evaluate("document.querySelector('[data-tab=frames]').click()"); await sleep(800); await shot('2-frames');
+  await evaluate("document.querySelector('[data-tab=ai]').click()");
+  if (withAgent) {
+    await evaluate("tb.ask('网关重启这个测试为什么失败？找出原因并修好，然后跑一遍全部测试。')");
+    await sleep(2000); await shot('3-agent');
+    console.log(at(), '--- chat\n' + (await evaluate("document.getElementById('chat').innerText")).slice(-3500));
+    const results = JSON.parse(await evaluate('JSON.stringify(Object.fromEntries(Object.entries(tb.results).map(([k, v]) => [k, v.pass])))'));
+    console.log(at(), 'results after the agent:', JSON.stringify(results));
+    const testsUntouched = (await evaluate("JSON.stringify([...tb.files].filter(([k]) => k.startsWith('tests/')))")) === tests0;
+    console.log('test files untouched:', testsUntouched);
+    ok = ok && testsUntouched && Object.keys(results).length === 3 && Object.values(results).every(Boolean);
+    writeFileSync(`${shotDir}/agent-app.py`, await evaluate("tb.files.get('sensor/app.py')"));
+  }
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await sleep(1500);
+  console.log('390px wide: horizontal overflow =', await evaluate('document.documentElement.scrollWidth - innerWidth'), 'px');
+  await shot('4-mobile');
+} catch (e) { ok = false; console.log('FAILED:', e.message); await shot('x-failed'); }
+console.log(`peak browser memory (PSS): ${peak} MB`);
 console.log(ok ? 'PASS' : 'FAIL');
 process.exit(ok ? 0 : 1);

@@ -1,0 +1,11 @@
+{
+  "name": "网关程序重启",
+  "about": "网关程序在第 7 秒退出，4 秒后重新启动（比如升级或崩溃后被拉起）。读数可以晚到，但一条都不能少。",
+  "steps": [
+    { "at": 0, "start": "gateway" },
+    { "at": 2, "start": "sensor" },
+    { "at": 7, "restart": "gateway", "down": 4 }
+  ],
+  "expect": { "node": "gateway", "file": "/var/lib/greenhouse/received.jsonl", "seq": [1, 12] },
+  "timeout": 45
+}
