@@ -4,6 +4,9 @@
 
 [中文说明](README.zh-CN.md)
 
+<p align="center"><img src="docs/images/field.png" alt="The frost-guard project page: on the left a table of promises against scenarios, four of each, broken cells in red; in the middle the 3D site, a polytunnel at night with the irrigation pipe, the probe and the control cabinet; below, this run's pipe temperature curve, the probe's screen and the heater relay; on the right the list of frames" width="900"><br>
+<sub>Frost guard, the “thermocouple came loose” scenario: the original code never switches the heater on, the pipe falls to −4.1 °C and the promise “the pipe never freezes overnight” is broken. The table on the left is promises × scenarios; the picture on the probe's screen is the frame main.py on the Pico drew. Headless Chromium (no GPU, software rendering), unmodified page screenshot. The page text is Chinese.</sub></p>
+
 <p align="center"><img src="docs/images/bench.png" alt="The Tabboard page: device cards on the left, the code editor in the middle, the 3D bench and the AI assistant on the right; the timeline at the bottom shows readings #3 to #8 missing during the cloud outage" width="900"><br>
 <sub>The 4-node smart greenhouse running its 20 s cloud-outage test: the original code loses the 6 readings sent during the outage (#3–#8). Headless Chromium on an 8-core cloud server; unedited page screenshot.</sub></p>
 
@@ -13,6 +16,9 @@
 - **Virtual boards and parts**: Linux nodes have GPIO in the Raspberry Pi 4 layout (gpio-sim), I2C (i2c-stub) and a serial port `/dev/ttyTB0`; a Pico has GPIO, ADC, I2C, SPI and UART. Parts (TMP102 temperature, ADS1115/ADC moisture probes, MAX31855 thermocouple, relays, LEDs, buttons) sit on the boards; tests set inputs and check outputs.
 - **Network**: Linux nodes hang off a virtual switch (unplug cables, add loss and delay) with a router to the internet; a Pico is wired by a serial cable to one of the Linux nodes.
 - **Tests**: a test starts the apps on a schedule, injects faults (network outage, service restart, serial-line noise, a broken sensor) and checks what arrived and what the relays did. The same tests run by clicking in the page and from the command line in CI.
+- **Promises × scenarios**: a project states what the system must do (the pipe never freezes overnight, bad data must not stop the gateway, no reading is lost…) and every scenario ticks each one off. A broken promise comes with an evidence chain: from what the scenario did to a device, through the message and the log line on each device, to the consequence, in time order, taken from what the bench recorded.
+- **Site view**: the frost-guard project is a 3D site (a polytunnel at night, the pipe and its heat-trace cable, the probe, the control cabinet); the probe's and the gateway's screens show what the device programs drew, and the timeline takes you back to any moment of the run. The night sky and soil textures are not in the repository; `scripts/get-assets.sh` fetches them (Poly Haven, CC0) and the page works without them.
+- **Record and replay**: with `--record FILE` the command line saves every scenario's events, frames, screen pictures, logs and evidence chains to one file; open `web/index.html?project=…&runs=URL-of-that-file` to replay it without booting anything.
 - **AI assistant**: reads the code, frames and logs, edits code, deploys and reruns tests; its edits show as a diff in the editor for you to accept or undo, one by one. It cannot change the tests.
 
 The light nodes emulate a generic arm64 Linux computer with virtual peripherals, **not Raspberry Pi hardware**: no real radio, electrical timing or analog noise.
@@ -25,6 +31,8 @@ The light nodes emulate a generic arm64 Linux computer with virtual peripherals,
 | `fan-control` | 1 node: TMP102 and a relay | — |
 | `mesh4` | 4 nodes pinging each other and the internet: how many nodes fit in a page | — |
 | `greenhouse` | the first two-node MQTT example | readings lost while the gateway restarts |
+
+The two screenshots below were taken before the page was redesigned (the layout differs now; the features are still there).
 
 `examples/solutions/` holds fixed versions; CI swaps them in with `--use`. `smart-greenhouse-sensor.py` among them was found and written by the AI assistant during an end-to-end run (a reading occasionally lost while the broker restarts).
 
@@ -42,7 +50,7 @@ The light nodes emulate a generic arm64 Linux computer with virtual peripherals,
 | GPIO (libgpiod, gpiozero, edge events), I2C (i2c-tools, smbus2), serial `/dev/ttyTB0` (pyserial) | works with the Tabboard kernel |
 | Pico nodes: MicroPython 1.29 boots; filesystem, GPIO, ADC, I2C (including `scan()`), SPI, UART | works (`lab/picotest.mjs`, 13 of 13 checks) |
 | Smart greenhouse, 4 nodes: the original code fails only the cloud-outage test; with the fixed gateway every test passes | works from the command line |
-| Frost guard (Pico + Pi): the original code fails serial-noise and thermocouple-fault; with the fixed gateway every test passes | works from the command line |
+| Frost guard (Pico + Pi): the original code fails the serial-noise and loose-thermocouple scenarios; with the fixed gateway every test passes | works from the command line |
 | Installed packages and changes on the nodes kept in the browser (IndexedDB) across reloads, with a reset | works in headless Chromium |
 | Four nodes in one page | works in headless Chromium: 192 MB each, all ready in 92 s, about 2.5 GB for the browser |
 | Full-machine emulation (QEMU running the Raspberry Pi kernel) | only the upstream online demo was checked |
@@ -98,7 +106,7 @@ A project is a directory: `project.json` lists the nodes, parts and tests; code 
     { "id": "pipe", "node": "probe", "type": "max31855", "bus": 0, "cs": 17, "value": 8 },
     { "id": "heater", "node": "probe", "type": "relay", "pin": 15 }
   ],
-  "tests": ["tests/frost.json"]
+  "tests": ["tests/cold.json"]
 }
 ```
 

@@ -42,7 +42,10 @@ const t0 = Date.now(), at = () => `${Math.round((Date.now() - t0) / 1000)}s`;
 
 await send('Runtime.enable'); await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
-await send('Page.navigate', { url }); await sleep(3000);
+await send('Page.navigate', { url });
+// the page is ready once its module has run (it loads the project, the 3D scene and its assets first)
+for (let i = 0; i < 120 && !(await send('Runtime.evaluate', { expression: 'typeof window.tb', returnByValue: true })).result?.result?.value?.startsWith('object'); i++) await sleep(500);
+await sleep(1500);
 await shot('0-start');
 let ok = true;
 try {
@@ -98,8 +101,8 @@ try {
     if (failing.includes(f) ? r.pass : !r.pass) { console.log(`UNEXPECTED: ${f} ${r.pass ? 'passed' : 'failed'} with the original code`); ok = false; }
     if (f === failing[0]) { await sleep(1500); await shot('1-failed'); }
   }
-  await evaluate("document.querySelector('[data-tab=frames]').click()"); await sleep(800); await shot('2-frames');
-  await evaluate("document.querySelector('[data-tab=ai]').click()");
+  await evaluate("tb.setRight('raw')"); await sleep(800); await shot('2-frames');
+  await evaluate("tb.setRight('ai')");
   if (withAgent) {
     await evaluate(`tb.ask(${JSON.stringify(project.prompts[0].ask)})`);
     await sleep(2000); await shot('3-agent');

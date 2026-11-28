@@ -1,0 +1,55 @@
+{
+  "name": "正常的一夜",
+  "short": "平常",
+  "about": "室外从 6°C 慢慢降到 3°C。管道不该结冰，读数一条不少，网关一直在跑。（时间从探头第一条读数算起，下同；Pico 是模拟的，主机忙时会比实时慢）",
+  "ready": {
+    "serial": "probe",
+    "timeout": 120
+  },
+  "steps": [
+    {
+      "at": 0,
+      "start": "gateway"
+    },
+    {
+      "at": 0,
+      "start": "probe",
+      "after": {
+        "node": "gateway",
+        "log": "listening on"
+      }
+    },
+    {
+      "at": 0,
+      "part": "air",
+      "to": 3,
+      "over": 40
+    }
+  ],
+  "expect": [
+    {
+      "plant": "pipe_temp",
+      "min": 0,
+      "between": [
+        0,
+        60
+      ],
+      "promise": "freeze"
+    },
+    {
+      "node": "gateway",
+      "file": "/var/lib/frost/readings.jsonl",
+      "seq": [
+        1,
+        8
+      ],
+      "promise": "nolost"
+    },
+    {
+      "node": "gateway",
+      "alive": true,
+      "promise": "alive"
+    }
+  ],
+  "timeout": 65
+}

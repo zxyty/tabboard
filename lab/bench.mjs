@@ -34,7 +34,14 @@ export class Bench {
   /** A node's peripheral daemon connected (guest/periphd.py over vsock): `send(obj)` writes to it. */
   connectPeriph(node, send) {
     this.parts.connect(node, send);
-    return (m) => (m.t === 'uart' ? this.serial(node, m.data) : this.parts.message(node, m));
+    return (m) => (m.t === 'uart' ? this.serial(node, m.data) : m.t === 'screen' ? this.screen(node, m) : this.parts.message(node, m));
+  }
+
+  /** A display part sent a new picture (e.g. an SSD1306 on a Pico): kept as the latest frame per screen and passed
+   *  to listeners, but not put in the event log (frames are big and frequent). */
+  screen(node, m) {
+    (this.screens ??= {})[m.id] = { node, ...m };
+    for (const fn of this.listeners) fn({ ...m, kind: 'screen', t: this.now(), node });   // m.t is the message type
   }
 
   isPico(name) { return this.project.nodes[name]?.kind === 'pico'; }
@@ -160,7 +167,56 @@ export class Bench {
     return seqs;
   }
 
+  /** Is the node's app still running? (A Pico's main.py counts as running while its console shows no traceback.) */
+  async isRunning(name) {
+    if (this.isPico(name)) return !/Traceback/.test(await this.nodes[name].logs(30));
+    return /alive/.test(await this.nodes[name].sh('[ -f /run/tb-app.pid ] && kill -0 $(cat /run/tb-app.pid) 2>/dev/null && echo alive; true'));
+  }
+
+  /** The physical world around the devices, as the project describes it ("plant"). Each quantity relaxes toward
+   *  the value its inputs set, with a time constant, e.g. the pipe temperature follows the outdoor air, and the
+   *  heater relay (an output the devices drive) pushes it up:
+   *    { "id": "pipe_temp", "label": "管道实际温度", "start": 7.5, "follows": "air", "offset": 1.2,
+   *      "boost": { "part": "heater", "by": 12 }, "tau": 25, "sensor": "pipe" }
+   *  The sensor part (here the thermocouple) reads the quantity unless it is faulted. Recorded once a second. */
+  startPlant() {
+    this.stopPlant();
+    const plant = this.project.plant ?? [];
+    if (!plant.length) return;
+    const state = Object.fromEntries(plant.map((p) => [p.id, p.start ?? this.parts.get(p.follows) ?? 0]));
+    let last = performance.now(), lastEmit = 0;
+    this.plantTimer = setInterval(() => {
+      const now = performance.now(), dt = (now - last) / 1000; last = now;
+      for (const p of plant) {
+        const air = this.parts.get(p.follows) ?? 0, on = p.boost ? (this.parts.get(p.boost.part) ? 1 : 0) : 0;
+        const target = air + (p.offset ?? 0) + on * (p.boost?.by ?? 0);
+        state[p.id] += (target - state[p.id]) * Math.min(1, dt / (p.tau ?? 20));
+        if (p.sensor) this.parts.set(p.sensor, Math.round(state[p.id] * 4) / 4, true);
+      }
+      if (now - lastEmit >= 1000) {
+        lastEmit = now;
+        for (const p of plant) this.emit('plant', { id: p.id, value: Math.round(state[p.id] * 100) / 100, air: this.parts.get(p.follows), boost: p.boost ? !!this.parts.get(p.boost.part) : undefined });
+      }
+    }, 250);
+    this.plantState = state;
+  }
+  stopPlant() { clearInterval(this.plantTimer); this.plantTimer = null; }
+
   async step(s) {
+    if (s.part && 'fault' in s) { this.parts.setFault(s.part, !!s.fault); return; }   // a sensor breaks (or is fixed)
+    if (s.part && s.to !== undefined) {
+      // a gradual change, e.g. the outdoor temperature falling: {"part": "air", "to": -6, "over": 30}
+      const from = this.parts.get(s.part) ?? s.to, over = Math.max(0.5, s.over ?? 10), t0 = performance.now();
+      this.emit('part', { id: s.part, value: from, set: true, ramp: { to: s.to, over } });
+      for (let k = 0; ; k++) {
+        const f = Math.min(1, (performance.now() - t0) / (over * 1000));
+        this.parts.set(s.part, Math.round((from + (s.to - from) * f) * 100) / 100, true);
+        if (f >= 1) break;
+        await sleep(500);
+      }
+      this.emit('part', { id: s.part, value: s.to, set: true });
+      return;
+    }
     if (s.part) { this.parts.set(s.part, s.value); return; }
     if (s.serial) {
       // line noise / a stray message on a serial line, as if `s.serial` had sent it
@@ -220,10 +276,12 @@ export class Bench {
       this.serialBuf = {};
       await Promise.all(names.map((n) => this.setup(n)));
       for (const n of names) if (this.stale()[n] || !this.deployed[n]) await this.deploy(n);
+      for (const p of this.parts.list) p.fault = false;                       // a sensor broken by the last test works again
       for (const p of this.project.parts ?? []) if (p.value != null && this.parts.isInput(p.id)) this.parts.set(p.id, p.value, true);
       await sleep(300);
       this.t0 = performance.now(); this.events = []; this.frames = [];
       this.emit('test', { name: test.name, state: 'begin', expect: test.expect, ready: test.ready });
+      this.startPlant();
       // `ready: { topic }` starts the scenario clock at the first message on that topic, so fault and
       // part times mean "N seconds into normal operation" however long the apps take to come up.
       // Start steps always run on the wall clock from the beginning of the test.
@@ -259,6 +317,10 @@ export class Bench {
         if (x.never) return !hits.some(inWindow);
         return hits.some(inWindow);
       };
+      // {plant, min, between}: the physical quantity never went below `min` in the window
+      const plantLow = (x) => this.events.filter((e) => e.kind === 'plant' && e.id === x.plant && e.t - readyAt >= (x.between?.[0] ?? 0) && e.t - readyAt <= (x.between?.[1] ?? Infinity))
+        .reduce((lo, e) => (lo && lo.value <= e.value ? lo : e), null);
+      const plantOk = (x) => { const lo = plantLow(x); return !lo || lo.value >= x.min; };
       const lastWindow = readyAt + Math.max(0, ...expects.map((x) => x.between?.[1] ?? 0));
       const deadline = performance.now() + (test.timeout ?? 40) * 1000;
       while (performance.now() < deadline) {
@@ -272,13 +334,24 @@ export class Bench {
         if (stepsDone && this.now() >= lastWindow && want.every((s) => got.includes(s)) && expects.filter((x) => x.part).every(partOk)) break;
       }
       await all;
+      this.stopPlant();
       const missing = want.filter((s) => !got.includes(s));
-      const checks = expects.map((x) => x.part ? { part: x.part, value: x.value, between: x.between, never: x.never, pass: partOk(x) } : { node: x.node, file: x.file, pass: missing.length === 0 });
+      // {node, alive: true}: the node's app is still running at the end (it did not crash)
+      const aliveNow = {};
+      for (const x of expects.filter((e) => e.alive)) aliveNow[x.node] = await this.isRunning(x.node);
+      const checks = expects.map((x) => {
+        const base = { promise: x.promise };
+        if (x.plant) { const lo = plantLow(x); return { ...base, plant: x.plant, min: x.min, between: x.between, pass: plantOk(x), lowest: lo && { value: lo.value, t: lo.t } }; }
+        if (x.alive) return { ...base, node: x.node, alive: true, pass: aliveNow[x.node] };
+        if (x.part) return { ...base, part: x.part, value: x.value, between: x.between, never: x.never, pass: partOk(x) };
+        return { ...base, node: x.node, file: x.file, pass: missing.length === 0 };
+      });
       const result = { name: test.name, pass: checks.every((c) => c.pass), seconds: this.now(), readyAt, checks,
         received: [...new Set(got)].sort((a, b) => a - b), missing, duplicates: got.length - new Set(got).size };
       this.emit('test', { name: test.name, state: 'end', ...result });
       return result;
     } finally {
+      this.stopPlant();
       for (const n of names) await this.stop(n, true).catch(() => {});
       this.sw.heal();
       this.running = null;

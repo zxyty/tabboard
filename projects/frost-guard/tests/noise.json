@@ -1,6 +1,7 @@
 {
-  "name": "串口干扰",
-  "about": "第 4 秒串口上混进一段乱码（长线缆上的电磁干扰）。网关要扔掉坏的那一行继续工作，前后的读数一条不少（前 10 条）。",
+  "name": "线缆受干扰",
+  "short": "干扰",
+  "about": "第 4 秒串口上混进一段乱码（长线缆上的电磁干扰）。网关要扔掉坏的那一行继续工作，前后的读数一条不少。",
   "ready": {
     "serial": "probe",
     "timeout": 120
@@ -19,6 +20,12 @@
       }
     },
     {
+      "at": 0,
+      "part": "air",
+      "to": 4,
+      "over": 40
+    },
+    {
       "at": 4,
       "serial": "probe",
       "inject": "\u0000ÿ$TLM,{\"seq\":\n",
@@ -27,12 +34,27 @@
   ],
   "expect": [
     {
+      "plant": "pipe_temp",
+      "min": 0,
+      "between": [
+        0,
+        60
+      ],
+      "promise": "freeze"
+    },
+    {
       "node": "gateway",
       "file": "/var/lib/frost/readings.jsonl",
       "seq": [
         1,
         10
-      ]
+      ],
+      "promise": "nolost"
+    },
+    {
+      "node": "gateway",
+      "alive": true,
+      "promise": "alive"
     }
   ],
   "timeout": 75

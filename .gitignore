@@ -12,3 +12,7 @@ web/uk/
 package-lock.json
 !docs/images/*.png
 web/vendor/
+
+# 命令行 --record 录下来的运行记录、取回来的场景贴图
+web/records/
+web/assets/

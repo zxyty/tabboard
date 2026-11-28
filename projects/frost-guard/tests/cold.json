@@ -1,0 +1,55 @@
+{
+  "name": "寒潮来了",
+  "short": "寒潮",
+  "about": "第 2 秒起寒潮：30 秒内室外从 6°C 降到 −8°C。不加热的话管道会结冰；网关要在管温低于 3°C 时让探头打开加热带。",
+  "ready": {
+    "serial": "probe",
+    "timeout": 120
+  },
+  "steps": [
+    {
+      "at": 0,
+      "start": "gateway"
+    },
+    {
+      "at": 0,
+      "start": "probe",
+      "after": {
+        "node": "gateway",
+        "log": "listening on"
+      }
+    },
+    {
+      "at": 2,
+      "part": "air",
+      "to": -8,
+      "over": 30
+    }
+  ],
+  "expect": [
+    {
+      "plant": "pipe_temp",
+      "min": 0,
+      "between": [
+        0,
+        60
+      ],
+      "promise": "freeze"
+    },
+    {
+      "node": "gateway",
+      "file": "/var/lib/frost/readings.jsonl",
+      "seq": [
+        1,
+        8
+      ],
+      "promise": "nolost"
+    },
+    {
+      "node": "gateway",
+      "alive": true,
+      "promise": "alive"
+    }
+  ],
+  "timeout": 70
+}

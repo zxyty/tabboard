@@ -278,8 +278,9 @@ const unb64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 /** The Pico's board as the bench sees it: the same messages guest/periphd.py speaks for a Linux node
  *  (hello, gpio, pull, i2c_word, uart), plus `adc` (volts on ADC0-3 = GP26-29) and `spi_word` (a 32-bit
  *  frame an SPI sensor answers, e.g. a MAX31855 thermocouple). `wiring` lists the I2C/SPI buses parts use. */
-export function picoBoard(pico, emit, { i2c = [], spi = [] } = {}) {
+export function picoBoard(pico, emit, { i2c = [], spi = [], screens = [] } = {}) {
   const i2cDevs = [{}, {}], spiDevs = [{}, {}];
+  for (const s of screens) i2cDevs[s.bus][s.addr] = ssd1306((f) => emit({ t: 'screen', id: s.id, w: 128, h: 64, on: f.on, invert: f.invert, fb: b64(f.ram) }));
   for (const b of i2c) pico.attachI2C(b.bus, i2cDevs[b.bus], { sda: b.sda, scl: b.scl });
   for (const x of spi) spiDevs[x.bus][x.cs] = { word: 0, i: 0, select() { this.i = 0; }, transfer() { return (this.word >>> (24 - 8 * (this.i++ & 3))) & 0xff; } };
   for (const b of [...new Set(spi.map((x) => x.bus))]) pico.attachSPI(b, spiDevs[b]);
@@ -339,7 +340,44 @@ export class PicoNode {
 /** Wiring a Pico needs for the parts a project puts on it. */
 export function picoWiring(parts, node) {
   const mine = parts.filter((p) => p.node === node);
-  const i2c = [...new Map(mine.filter((p) => p.type === 'tmp102' || p.type === 'ads1115').map((p) => [p.bus ?? 0, { bus: p.bus ?? 0, sda: p.sda, scl: p.scl }])).values()];
+  const i2c = [...new Map(mine.filter((p) => ['tmp102', 'ads1115', 'ssd1306'].includes(p.type)).map((p) => [p.bus ?? 0, { bus: p.bus ?? 0, sda: p.sda, scl: p.scl }])).values()];
+  const screens = mine.filter((p) => p.type === 'ssd1306').map((p) => ({ id: p.id, bus: p.bus ?? 0, addr: Number(p.addr ?? 0x3c) }));
   const spi = mine.filter((p) => p.type === 'max31855').map((p) => ({ bus: p.bus ?? 0, cs: p.cs }));
-  return { i2c, spi };
+  return { i2c, spi, screens };
+}
+
+/** An SSD1306 OLED controller (128x64, I2C) as the driver talks to it: after START a control byte (0x00 command
+ *  stream, 0x40 data stream, 0x80/0xC0 a single command/data byte), then commands with their parameters, or
+ *  pixel data into the GDDRAM (8 pages of 128 bytes, each byte a column of 8 pixels, LSB on top) at the column
+ *  and page window set by 0x21/0x22 in horizontal addressing mode. Calls onFrame after the picture changes. */
+function ssd1306(onFrame) {
+  const ram = new Uint8Array(1024);
+  const PARAMS = { 0x20: 1, 0x21: 2, 0x22: 2, 0x81: 1, 0xa8: 1, 0xd3: 1, 0xd5: 1, 0xd9: 1, 0xda: 1, 0xdb: 1, 0x8d: 1 };
+  let ctrl = null, cmd = [], need = 0, col0 = 0, col1 = 127, page0 = 0, page1 = 7, col = 0, page = 0, on = false, invert = false, dirty = false, timer = null;
+  const changed = () => { dirty = true; timer ??= setTimeout(() => { timer = null; if (dirty) { dirty = false; onFrame({ ram, on, invert }); } }, 40); };
+  const command = (c) => {
+    if (cmd.length === 0) { cmd = [c]; need = PARAMS[c] ?? 0; } else { cmd.push(c); need--; }
+    if (need > 0) return;
+    const [op, a, b] = cmd; cmd = [];
+    if (op === 0x21) { col0 = a & 127; col1 = b & 127; col = col0; }
+    else if (op === 0x22) { page0 = a & 7; page1 = b & 7; page = page0; }
+    else if (op === 0xae || op === 0xaf) { on = op === 0xaf; changed(); }
+    else if (op === 0xa6 || op === 0xa7) { invert = op === 0xa7; changed(); }
+    else if (op >= 0xb0 && op <= 0xb7) page = op & 7;                         // page addressing mode
+    else if (op < 0x10) col = (col & 0xf0) | op;
+    else if (op < 0x20) col = (col & 0x0f) | ((op & 0x0f) << 4);
+  };
+  const datum = (v) => {
+    ram[page * 128 + col] = v; changed();
+    if (col < col1) col++; else { col = col0; page = page < page1 ? page + 1 : page0; }
+  };
+  return {
+    start() { ctrl = null; },
+    write(v) {
+      if (ctrl === null) { ctrl = v; return; }
+      if (ctrl & 0x40) datum(v); else command(v);
+      if (ctrl & 0x80) ctrl = null;                                             // Co = 1: a control byte follows
+    },
+    read() { return 0; },
+  };
 }

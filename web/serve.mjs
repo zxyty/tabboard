@@ -8,11 +8,12 @@ import path from 'node:path';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PORT = +(process.env.PORT ?? 8770);
 const PICO = process.env.PICO_DIR ?? path.join(ROOT, 'out/pico'); // scripts/get-pico.sh
+const ASSETS = process.env.ASSET_DIR ?? path.join(ROOT, 'out/assets'); // scripts/get-assets.sh
 const ALIAS = { '/web/kernel.wasm': process.env.KERNEL, '/web/node.img': process.env.IMG ?? path.join(ROOT, 'out/rpios-node.ext4'),
   '/web/pico/bootrom.bin': path.join(PICO, 'bootrom-b1.bin'), '/web/pico/micropython.uf2': path.join(PICO, 'micropython-pico.uf2') };
 const SERVED = ['web/', 'net/', 'lab/', 'projects/', 'examples/'];
 const HIDDEN = /^web\/node_modules\/(?!three\/)/; // only three.js is needed by the page
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm', '.py': 'text/plain; charset=utf-8' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm', '.jpg': 'image/jpeg', '.png': 'image/png', '.hdr': 'application/octet-stream', '.py': 'text/plain; charset=utf-8' };
 let agent = null;
 try { agent = await import('./agentd.mjs'); } catch (e) { console.log('AI agent disabled:', e.message); }
 // the nodes' internet access from the page goes through this Wisp relay (public addresses only, see wisp-server.mjs)
@@ -37,6 +38,8 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(503, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'AI agent is not available on this server' })); return;
   }
   let file = ALIAS[p];
+  // the 3D scene's photo assets (scripts/get-assets.sh): plain file names only
+  if (!file && /^\/web\/assets\/[\w.-]+\.(hdr|jpg)$/.test(p)) file = path.join(ASSETS, path.basename(p));
   if (!file) {
     const rel = path.posix.normalize(p).slice(1);
     if (!SERVED.some((d) => rel.startsWith(d)) || HIDDEN.test(rel) || rel.includes('..')) { res.writeHead(404).end(); return; }

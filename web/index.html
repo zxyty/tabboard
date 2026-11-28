@@ -9,100 +9,133 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand">
-    <svg width="24" height="24" viewBox="0 0 26 26" aria-hidden="true"><rect x="2" y="5" width="22" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="13" r="2.2" fill="#4de1ff"/><circle cx="18" cy="13" r="2.2" fill="#ffb547"/><path d="M10.5 13h5" stroke="currentColor" stroke-width="1.8"/></svg>
-    <b>Tabboard</b>
-  </div>
+  <div class="brand"><i class="logo"></i><b>Tabboard</b></div>
   <label class="project"><span class="sr">项目</span><select id="projectSel" aria-label="切换项目"></select></label>
-  <span id="persistChip" class="chip" title="节点上安装的软件和改动是否会保存"><i></i><span>未启动</span></span>
+  <div class="score" id="score" title="跑过的情景里，承诺守住了多少">
+    <svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="4"/><circle id="ringArc" cx="18" cy="18" r="14" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" transform="rotate(-90 18 18)" stroke-dasharray="0 100"/></svg>
+    <b id="kept">—</b><span id="keptSub">还没跑过情景</span>
+  </div>
+  <span id="persistChip" class="chip" title="设备上安装的软件和改动是否会保存"><i></i><span>未启动</span></span>
   <div class="actions">
-    <button id="boot" class="primary">启动全部节点</button>
-    <button id="runAll" disabled>运行全部测试</button>
-    <button id="ciBtn" title="在命令行或 CI 里无界面运行同样的测试">导出 CI 命令</button>
+    <button id="codeBtn" class="ghost" title="打开代码编辑器">代码</button>
+    <button id="ciBtn" class="ghost" title="在命令行或 CI 里无界面运行同样的情景">CI 命令</button>
+    <button id="runAll" disabled>全部情景重跑</button>
+    <button id="boot" class="primary">启动全部设备</button>
   </div>
 </header>
 
-<main class="bench">
-  <aside class="side" aria-label="设备与测试">
-    <div class="sidehead"><h2>设备</h2><span id="nodeSummary" class="dim"></span></div>
-    <div id="devices" class="devices"></div>
-    <div class="sidehead"><h2>测试</h2><span id="testSummary" class="dim"></span></div>
-    <ul id="testList" class="tests"></ul>
-  </aside>
+<main class="app">
+  <!-- navigation: promises × scenarios, devices -->
+  <nav class="nav">
+    <section class="navsec">
+      <h2>承诺 <span class="dim">× 情景</span></h2>
+      <div class="matrix" id="matrix" role="grid" aria-label="承诺在各情景里是否守住"></div>
+    </section>
+    <section class="navsec grow">
+      <h2>设备 <span id="nodeSummary" class="dim"></span></h2>
+      <div id="devices" class="devlist"></div>
+    </section>
+  </nav>
 
-  <section class="editor" aria-label="代码编辑器">
-    <div class="tabsbar" id="fileTabs" role="tablist" aria-label="打开的文件"></div>
-    <div class="edbar">
-      <span id="edPath" class="mono">—</span>
-      <span id="edNodes" class="dim"></span>
-      <span id="edState" class="badge"></span>
-      <span class="grow"></span>
-      <button id="revert" disabled title="恢复成项目里的原始版本">还原</button>
-      <button id="deployBtn" disabled>部署到节点</button>
-    </div>
-    <div id="review" class="review" hidden>
-      <span id="reviewText"></span><span class="grow"></span>
-      <button id="rejectAll">全部撤销</button><button id="acceptAll" class="primary">全部接受</button>
-    </div>
-    <div id="cm" class="cm"></div>
-  </section>
-
-  <section class="right">
+  <!-- the site at the selected moment, and the time line under it -->
+  <section class="center">
     <div class="stage">
-      <canvas id="scene" role="img" aria-label="3D 实验台：各节点、虚拟交换机、路由器和网线"></canvas>
-      <div class="stagebar" role="group" aria-label="对选中节点注入故障">
+      <canvas id="scene" role="img" aria-label="现场三维视图"></canvas>
+      <div class="hud top">
+        <div class="views" id="views" role="group" aria-label="镜头"></div>
+        <div class="title" id="title"><span class="badge" id="hBadge">·</span><div><b id="hTitle">选一条承诺</b><small id="hSub"></small></div></div>
+      </div>
+      <div class="moment" id="moment" hidden></div>
+      <div class="stagebar" role="group" aria-label="对选中设备注入故障">
         <span id="selName" class="mono"></span>
-        <button id="fUnplug" disabled>拔网线</button>
-        <button id="fLoss" disabled>丢包 30%</button>
-        <button id="fDelay" disabled>延迟 300ms</button>
+        <button id="fUnplug" disabled>拔网线</button><button id="fLoss" disabled>丢包 30%</button><button id="fDelay" disabled>延迟 300ms</button>
       </div>
     </div>
-    <div class="tabs" role="tablist" aria-label="面板">
-      <button role="tab" data-tab="ai" aria-selected="true">AI 助手</button>
-      <button role="tab" data-tab="frames" aria-selected="false">报文 <span id="frameCount" class="dim"></span></button>
-      <button role="tab" data-tab="logs" aria-selected="false">日志</button>
-      <button role="tab" data-tab="shell" aria-selected="false">终端</button>
+    <div class="dock">
+      <div class="dockhead"><b>这次运行</b><div class="chips" id="hChips"></div></div>
+      <div class="faces" id="faces"></div>
+      <div class="scrub"><svg id="scrub" aria-label="时间轴：拖动回到那一刻"></svg><div class="legend" id="legend"></div></div>
     </div>
-    <div class="panel" data-panel="ai">
+  </section>
+
+  <!-- inspector -->
+  <aside class="inspector">
+    <div class="rtabs" role="tablist" aria-label="检查器">
+      <button role="tab" data-rt="chain" aria-selected="true">证据链</button>
+      <button role="tab" data-rt="dev" aria-selected="false">设备</button>
+      <button role="tab" data-rt="ai" aria-selected="false">AI <i class="aidot" id="aiDot" hidden></i></button>
+      <button role="tab" data-rt="raw" aria-selected="false">数据 <span id="frameCount" class="dim"></span></button>
+    </div>
+
+    <div class="rpanel" data-rp="chain">
+      <div class="chainhead"><p id="chainSub" class="dim"></p><button id="askChain" class="small" hidden>让 AI 补上代码行</button></div>
+      <div class="lanekey" id="laneKey"></div>
+      <div class="scroll"><div class="lanes" id="lanes"><svg id="wires"></svg></div></div>
+    </div>
+
+    <div class="rpanel" data-rp="dev" hidden>
+      <div class="scroll" id="devDetail"></div>
+    </div>
+
+    <div class="rpanel" data-rp="ai" hidden>
+      <div class="aiinfo"><i></i><small id="aiInfo"></small></div>
       <div id="chat" class="chat" aria-live="polite">
         <div class="hello" id="hello">
-          <p><b>AI 助手</b> 能读代码、看报文和日志、改代码、部署并重跑测试。它的修改会以差异显示在编辑器里，由你逐处接受或撤销；它不会改测试来“通过”。</p>
+          <p>它读过各设备的代码和这次运行的全部数据，能顺着证据链找原因、改代码、重跑情景。改动在编辑器里逐处给你审，它不会改情景和承诺。</p>
           <div class="prompts"></div>
-          <p class="dim" id="aiInfo"></p>
         </div>
       </div>
       <form id="ask" class="ask">
-        <textarea id="askText" rows="2" placeholder="让 AI 帮你调试，例如：为什么断网后云端少了数据？" aria-label="给 AI 的消息"></textarea>
+        <textarea id="askText" rows="2" placeholder="问这条证据链，例如：为什么加热带没开？" aria-label="给 AI 的消息"></textarea>
         <button id="askBtn" class="primary" disabled>发送</button>
       </form>
     </div>
-    <div class="panel" data-panel="frames" hidden>
-      <div class="filters" role="group" aria-label="按协议筛选">
-        <button data-p="" aria-pressed="true">全部</button><button data-p="MQTT" aria-pressed="false">MQTT</button><button data-p="UART" aria-pressed="false">串口</button><button data-p="TCP" aria-pressed="false">TCP</button><button data-p="ICMP" aria-pressed="false">ICMP</button><button data-p="ARP" aria-pressed="false">ARP</button><button data-p="drop" aria-pressed="false">丢弃</button>
-      </div>
-      <div id="frames" class="frames mono"></div>
-    </div>
-    <div class="panel" data-panel="logs" hidden>
-      <div class="filters" role="group" aria-label="选择节点" id="logNodes"></div>
-      <pre id="logs" class="term mono"></pre>
-    </div>
-    <div class="panel" data-panel="shell" hidden>
-      <div class="filters" role="group" aria-label="选择节点" id="shellNodes"></div>
-      <pre id="shellOut" class="term mono"></pre>
-      <form id="shellForm" class="ask"><input id="shellIn" class="mono" placeholder="在节点里执行命令" autocomplete="off" aria-label="命令"><button>执行</button></form>
-    </div>
-  </section>
 
-  <section class="timeline" aria-label="测试时间轴">
-    <div class="tlhead">
-      <b id="tlTitle">时间轴</b>
-      <span id="tlVerdict" class="verdict"></span>
-      <span class="grow"></span>
-      <span class="legend"><i class="d pub"></i>发出 <i class="d ok"></i>收到 <i class="d miss"></i>没收到 <i class="b"></i>故障</span>
+    <div class="rpanel" data-rp="raw" hidden>
+      <div class="subtabs" role="tablist" aria-label="原始数据">
+        <button role="tab" data-tab="frames" aria-selected="true">报文与串口</button>
+        <button role="tab" data-tab="logs" aria-selected="false">日志</button>
+        <button role="tab" data-tab="shell" aria-selected="false">终端</button>
+      </div>
+      <div class="panel" data-panel="frames">
+        <div class="filters" role="group" aria-label="按协议筛选">
+          <button data-p="" aria-pressed="true">全部</button><button data-p="UART" aria-pressed="false">串口</button><button data-p="MQTT" aria-pressed="false">MQTT</button><button data-p="TCP" aria-pressed="false">TCP</button><button data-p="ARP" aria-pressed="false">ARP</button><button data-p="drop" aria-pressed="false">丢弃</button>
+        </div>
+        <div id="frames" class="frames mono"></div>
+      </div>
+      <div class="panel" data-panel="logs" hidden>
+        <div class="filters" role="group" aria-label="选择设备" id="logNodes"></div>
+        <pre id="logs" class="term mono"></pre>
+      </div>
+      <div class="panel" data-panel="shell" hidden>
+        <div class="filters" role="group" aria-label="选择设备" id="shellNodes"></div>
+        <pre id="shellOut" class="term mono"></pre>
+        <form id="shellForm" class="ask"><input id="shellIn" class="mono" placeholder="在节点里执行命令" autocomplete="off" aria-label="命令"><button>执行</button></form>
+      </div>
     </div>
-    <div class="tlbody"><svg id="tl" preserveAspectRatio="none" role="img" aria-label="时间轴：各节点发出的数据、故障、元件变化和收到的数据"></svg></div>
-  </section>
+  </aside>
 </main>
+
+<!-- code drawer -->
+<section class="codepanel" id="codePanel" aria-label="代码编辑器" hidden>
+  <div class="codehead">
+    <div class="tabsbar" id="fileTabs" role="tablist" aria-label="打开的文件"></div>
+    <button id="codeClose" class="iconbtn" aria-label="关闭编辑器">×</button>
+  </div>
+  <div class="edbar">
+    <span id="edPath" class="mono">—</span>
+    <span id="edNodes" class="dim"></span>
+    <span id="edState" class="badge"></span>
+    <span class="grow"></span>
+    <button id="revert" disabled title="恢复成项目里的原始版本">还原</button>
+    <button id="deployBtn" disabled>部署到设备</button>
+  </div>
+  <div id="review" class="review" hidden>
+    <span id="reviewText"></span><span class="grow"></span>
+    <button id="rejectAll">全部撤销</button><button id="acceptAll" class="primary">全部接受</button>
+  </div>
+  <div id="cm" class="cm"></div>
+</section>
 <div id="toast" class="toast" role="status" hidden></div>
 <script type="module" src="./app.js"></script>
 </body>

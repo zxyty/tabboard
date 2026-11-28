@@ -74,6 +74,15 @@ export class Parts {
     return !!send;
   }
   get(id) { return this.list.find((x) => x.id === id)?.value; }
+  /** Break a sensor (or repair it): e.g. a thermocouple that came loose. The board sees the chip's fault report. */
+  setFault(id, on) {
+    const p = this.list.find((x) => x.id === id);
+    if (!p) throw new Error(`no part ${id}`);
+    p.fault = on;
+    const send = this.links[p.node];
+    if (send && TYPES[p.type]?.input) send(TYPES[p.type].write(p, p.value));
+    this.emit('part', { id, node: p.node, value: on ? null : p.value, fault: on, set: true });
+  }
   isInput(id) { return !!TYPES[this.list.find((x) => x.id === id)?.type]?.input; }
 }
 

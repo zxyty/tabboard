@@ -20,7 +20,8 @@
       "role": "田间探头（Pico）",
       "uart": "gateway",
       "files": {
-        "main.py": "probe/main.py"
+        "main.py": "probe/main.py",
+        "ssd1306.py": "probe/ssd1306.py"
       }
     }
   },
@@ -33,8 +34,8 @@
       "addr": "0x48",
       "sda": 4,
       "scl": 5,
-      "value": 9,
-      "label": "气温 TMP102"
+      "value": 6,
+      "label": "室外气温 TMP102"
     },
     {
       "id": "soil",
@@ -56,6 +57,16 @@
       "label": "管道温度 热电偶（MAX31855）"
     },
     {
+      "id": "oled",
+      "node": "probe",
+      "type": "ssd1306",
+      "bus": 0,
+      "addr": "0x3C",
+      "sda": 4,
+      "scl": 5,
+      "label": "OLED 屏 SSD1306"
+    },
+    {
       "id": "heater",
       "node": "probe",
       "type": "relay",
@@ -64,23 +75,61 @@
     }
   ],
   "tests": [
-    "tests/normal.json",
-    "tests/frost.json",
-    "tests/serial-noise.json",
-    "tests/thermocouple-fault.json"
+    "tests/night.json",
+    "tests/cold.json",
+    "tests/noise.json",
+    "tests/thermocouple.json"
   ],
   "prompts": [
     {
-      "label": "两个测试失败了，找原因并修好",
-      "ask": "serial-noise 和 thermocouple-fault 两个测试失败了。分别找到根因（看测试时间线、串口报文和网关日志），修改网关代码（不要改测试），然后跑全部测试确认。"
+      "label": "两条承诺被打破了，找原因并修好",
+      "ask": "“热电偶松了”和“线缆受干扰”两个情景里有承诺被打破。分别找到根因（看证据链、时间线、串口报文和网关日志），修改网关代码（不要改测试），然后跑全部情景确认。"
     },
     {
       "label": "讲讲 Pico 和树莓派之间的协议",
-      "ask": "读一下 probe/main.py 和 gateway/gw.py，说明串口协议（帧格式、校验、命令）以及每个测试在验证什么。"
+      "ask": "读一下 probe/main.py 和 gateway/gw.py，说明串口协议（帧格式、校验、命令）以及每个情景在验证哪条承诺。"
     },
     {
       "label": "上真硬件前还要注意什么",
       "ask": "以真实的 Pico + 树莓派 + 长线缆为前提，检查两边代码在真实硬件上可能出的问题（串口缓冲、掉电重启、热电偶冷端、继电器默认状态），列出来并说明影响。先不要改代码。"
     }
-  ]
+  ],
+  "plant": [
+    {
+      "id": "pipe_temp",
+      "label": "管道实际温度",
+      "start": 7.5,
+      "follows": "air",
+      "offset": 1.2,
+      "boost": {
+        "part": "heater",
+        "by": 12
+      },
+      "tau": 25,
+      "sensor": "pipe"
+    }
+  ],
+  "promises": [
+    {
+      "id": "freeze",
+      "text": "管道整夜不结冰",
+      "detail": "管道实际温度始终高于 0°C"
+    },
+    {
+      "id": "safe",
+      "text": "传感器坏了按安全的一边处理",
+      "detail": "管温未知时打开加热带"
+    },
+    {
+      "id": "alive",
+      "text": "坏数据不能让网关停",
+      "detail": "网关程序一直在运行"
+    },
+    {
+      "id": "nolost",
+      "text": "读数一条不少记下来",
+      "detail": "探头发出的每一条都进网关的记录"
+    }
+  ],
+  "scene": "frost-field"
 }

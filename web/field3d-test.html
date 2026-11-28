@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field 3D test</title>
+<script type="importmap">{ "imports": { "three": "./node_modules/three/build/three.module.js", "three/examples/jsm/": "./node_modules/three/examples/jsm/" } }</script>
+<style>html, body { margin: 0; height: 100%; background: #000; } canvas { width: 100%; height: 100%; display: block; }</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script type="module">
+// renders the field scene with a fixed state, for screenshots: ?view=site|probe|gw|pipe&air=-4&pipe=1.5&heat=1
+import { createField } from './field3d.js';
+const q = new URLSearchParams(location.search);
+const oled = document.createElement('canvas'); oled.width = 128; oled.height = 64;
+const gw = document.createElement('canvas'); gw.width = 800; gw.height = 480;
+{ const g = oled.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#9fe8ff'; g.font = 'bold 10px monospace'; g.fillText('PIPE        #42', 2, 11); g.fillRect(0, 14, 128, 1); g.font = 'bold 24px monospace'; g.fillText(q.get('pipe') ?? '1.5', 2, 40); g.font = 'bold 10px monospace'; g.fillText('AIR -4.0   HEAT', 2, 58); }
+{ const g = gw.getContext('2d'); g.fillStyle = '#0e141c'; g.fillRect(0, 0, 800, 480); g.fillStyle = '#1a2330'; g.fillRect(0, 0, 800, 70); g.fillStyle = '#e6ebf2'; g.font = '600 34px sans-serif'; g.fillText('管道防冻 · 网关', 24, 47); g.fillStyle = '#97a3b4'; g.font = '26px sans-serif'; g.fillText('管道温度', 28, 130); g.fillStyle = '#7fdcff'; g.font = '700 120px monospace'; g.fillText('1.5°', 24, 250); g.fillStyle = '#ffb547'; g.beginPath(); g.roundRect(450, 110, 300, 130, 20); g.fill(); g.fillStyle = '#1b1205'; g.font = '700 54px sans-serif'; g.fillText('加热中', 520, 195); }
+const f = createField(document.getElementById('c'), { oled, gwScreen: gw });
+f.set({ air: +(q.get('air') ?? -4), pipe: +(q.get('pipe') ?? 1.5), heat: q.get('heat') !== '0', selected: q.get('sel') });
+f.screensChanged();
+if (q.get('view')) f.focus(q.get('view'));
+for (let i = 0; i < 5; i++) setTimeout(() => f.pulse(i % 2 ? 'down' : 'up'), 400 + i * 250);
+</script>
+</body>
+</html>

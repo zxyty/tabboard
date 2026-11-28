@@ -1,5 +1,6 @@
 {
   "name": "网关 MQTT broker 重启",
+  "short": "重启",
   "about": "第 6 秒重启网关上的 Mosquitto。重启前后的读数都要到云端，一条不少。",
   "steps": [
     {

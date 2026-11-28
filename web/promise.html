@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>承诺与证据链 · Tabboard 设计稿</title>
+<script type="importmap">{ "imports": { "three": "./node_modules/three/build/three.module.js", "three/examples/jsm/": "./node_modules/three/examples/jsm/" } }</script>
+<style>
+:root {
+  --bg: #070a10; --panel: rgba(17, 23, 33, .78); --panel2: #121925; --line: rgba(130, 160, 200, .14); --line2: rgba(130, 160, 200, .24);
+  --text: #eaf0f7; --dim: #9aa7b8; --mute: #677487;
+  --ok: #5fe3a1; --bad: #ff6b7d; --warn: #ffb547; --cyan: #6fd8ff; --violet: #b49bff;
+  --lane-pipe: #6fd8ff; --lane-probe: #7ef0b0; --lane-wire: #ffd27a; --lane-gw: #b49bff; --lane-heat: #ff9d5c;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 var(--sans); }
+body { min-height: 100vh; background:
+  radial-gradient(900px 500px at 12% -10%, rgba(111, 216, 255, .10), transparent 60%),
+  radial-gradient(800px 600px at 100% 0%, rgba(180, 155, 255, .10), transparent 60%),
+  radial-gradient(900px 700px at 50% 120%, rgba(255, 107, 125, .07), transparent 60%), var(--bg); }
+button { font: inherit; color: var(--text); cursor: pointer; }
+.glass { background: linear-gradient(180deg, rgba(22, 30, 43, .82), rgba(14, 19, 28, .82)); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 20px 50px -30px rgba(0,0,0,.8); backdrop-filter: blur(12px); }
+.label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); font-weight: 600; }
+
+/* top bar */
+.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: rgba(7, 10, 16, .72); backdrop-filter: blur(14px); }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; letter-spacing: .01em; }
+.logo i { width: 26px; height: 26px; border-radius: 8px; background: conic-gradient(from 200deg, var(--cyan), var(--violet), var(--ok), var(--cyan)); box-shadow: 0 0 20px rgba(111,216,255,.35); }
+.crumb { color: var(--dim); }
+.crumb b { color: var(--text); font-weight: 600; }
+.pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line2); color: var(--dim); font-size: 12px; background: rgba(255,255,255,.02); }
+.pill.warn { color: #ffd9a0; border-color: rgba(255,181,71,.35); background: rgba(255,181,71,.06); }
+.grow { flex: 1; }
+.btn { height: 34px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line2); background: rgba(255,255,255,.03); }
+.btn.primary { background: linear-gradient(180deg, #ffffff, #dfe7f1); color: #0a0e14; border: 0; font-weight: 650; box-shadow: 0 6px 20px -8px rgba(255,255,255,.5); }
+
+/* layout */
+.wrap { display: grid; grid-template-columns: 330px minmax(0, 1fr) 360px; gap: 16px; padding: 16px 20px 28px; align-items: start; }
+
+/* promises */
+.promises { padding: 16px; position: sticky; top: 76px; }
+.promises h2, .card h2 { margin: 0; font-size: 15px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+.score { display: flex; align-items: center; gap: 14px; margin: 14px 0 16px; padding: 14px; border-radius: 14px; background: linear-gradient(135deg, rgba(255,107,125,.12), rgba(255,107,125,.02)); border: 1px solid rgba(255,107,125,.22); }
+.ring { width: 54px; height: 54px; flex: none; }
+.score b { font-size: 22px; font-family: var(--mono); }
+.score small { display: block; color: var(--dim); font-size: 12px; }
+.scen-head { display: grid; grid-template-columns: 1fr repeat(4, 34px); gap: 4px; align-items: end; padding: 0 8px 6px; }
+.scen-head span { font-size: 11px; color: var(--mute); text-align: center; line-height: 1.2; }
+.prom { display: grid; grid-template-columns: 1fr repeat(4, 34px); gap: 4px; align-items: center; padding: 10px 8px; border-radius: 12px; border: 1px solid transparent; cursor: pointer; transition: background .15s, border-color .15s; }
+.prom:hover { background: rgba(255,255,255,.03); }
+.prom.sel { background: linear-gradient(90deg, rgba(111,216,255,.10), rgba(111,216,255,.02)); border-color: rgba(111,216,255,.28); }
+.prom .t { font-size: 13.5px; font-weight: 550; }
+.prom .t small { display: block; color: var(--mute); font-weight: 400; font-size: 11.5px; margin-top: 1px; }
+.dot { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; justify-self: center; font-size: 12px; font-weight: 700; border: 1px solid transparent; }
+.dot.ok { color: var(--ok); background: rgba(95,227,161,.10); border-color: rgba(95,227,161,.22); }
+.dot.bad { color: #fff; background: linear-gradient(180deg, #ff7d8d, #e9485e); box-shadow: 0 0 14px rgba(255,107,125,.45); }
+.dot.cur { outline: 2px solid rgba(111,216,255,.7); outline-offset: 2px; }
+.addp { margin-top: 12px; width: 100%; height: 38px; border-radius: 12px; border: 1px dashed var(--line2); background: transparent; color: var(--dim); }
+
+/* center */
+.center { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.card { padding: 18px; }
+.headline { display: flex; align-items: flex-start; gap: 14px; }
+.headline .badge { flex: none; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: linear-gradient(180deg, #ff7d8d, #e04058); box-shadow: 0 10px 30px -10px rgba(255,107,125,.8); font-size: 20px; }
+.headline .badge.ok { background: linear-gradient(180deg, #6ff0b0, #2fbf7c); box-shadow: 0 10px 30px -10px rgba(95,227,161,.8); }
+.headline h1 { margin: 0; font-size: 20px; letter-spacing: .01em; }
+.headline p { margin: 4px 0 0; color: var(--dim); }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.chip { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.04); border: 1px solid var(--line); color: var(--dim); }
+.chip b { color: var(--text); font-weight: 600; }
+
+/* moment: device faces + scrubber */
+.stage3d { position: relative; margin-top: 16px; height: 420px; border-radius: 16px; overflow: hidden; border: 1px solid var(--line2); background: #05080d; box-shadow: 0 30px 60px -30px rgba(0,0,0,.9); }
+.stage3d canvas { width: 100%; height: 100%; display: block; }
+.views { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 6px; }
+.views button { height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.16); background: rgba(8,12,18,.62); backdrop-filter: blur(8px); font-size: 12px; color: #dbe4ee; }
+.views button[aria-pressed="true"] { background: rgba(255,255,255,.92); color: #0a0e14; border-color: transparent; }
+.moment { position: absolute; right: 12px; top: 12px; padding: 8px 12px; border-radius: 12px; background: rgba(8,12,18,.62); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.12); font: 600 13px var(--mono); color: #eaf0f7; }
+.moment small { display: block; font: 11px var(--sans); color: var(--dim); }
+.faces { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+.face { position: relative; padding: 12px; border-radius: 14px; background: linear-gradient(180deg, rgba(255,255,255,.035), rgba(255,255,255,.01)); border: 1px solid var(--line); overflow: hidden; }
+.face::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 2px; background: var(--c); opacity: .8; }
+.face .nm { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); }
+.face .nm i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); }
+.face .val { font: 600 26px var(--mono); margin-top: 8px; letter-spacing: -.02em; }
+.face .val small { font-size: 13px; color: var(--dim); margin-left: 2px; }
+.face .sub { font-size: 12px; color: var(--mute); }
+.face canvas { width: 100%; display: block; margin-top: 8px; border-radius: 6px; image-rendering: pixelated; background: #000; box-shadow: 0 0 0 4px #161b22, 0 0 0 5px rgba(255,255,255,.06); }
+.face .relay { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.lamp { width: 30px; height: 30px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #3a414c, #1a1f27); border: 1px solid #2a313c; }
+.lamp.on { background: radial-gradient(circle at 35% 30%, #fff1d6, #ff9d5c 45%, #b04c12); box-shadow: 0 0 24px rgba(255,157,92,.8); border-color: transparent; }
+.therm { height: 8px; border-radius: 999px; margin-top: 12px; background: linear-gradient(90deg, #6fd8ff, #b6f3ff 30%, #ffe08a 60%, #ff9d5c); position: relative; }
+.therm b { position: absolute; top: -5px; width: 4px; height: 18px; border-radius: 3px; background: #fff; box-shadow: 0 0 8px #fff; transform: translateX(-2px); }
+.scrub { margin-top: 16px; position: relative; }
+.scrub svg { width: 100%; height: 150px; display: block; cursor: ew-resize; touch-action: none; }
+.scrub .legend { display: flex; gap: 14px; font-size: 12px; color: var(--dim); margin-top: 6px; flex-wrap: wrap; }
+.scrub .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+
+/* cause chain */
+.chainhead { display: flex; align-items: center; gap: 10px; }
+.chainhead p { margin: 0; color: var(--dim); font-size: 13px; }
+.chainhead h2, .drawerbar b { white-space: nowrap; }
+.drawerbar .btn { white-space: nowrap; }
+.lanekey { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--dim); }
+.lanekey span { display: inline-flex; align-items: center; gap: 6px; }
+.lanekey i { width: 14px; height: 4px; border-radius: 2px; background: var(--c); box-shadow: 0 0 8px var(--c); }
+.lanes { position: relative; margin-top: 14px; display: flex; flex-direction: column; gap: 12px; }
+.row { display: grid; grid-template-columns: 160px minmax(0, 1fr); }
+.step .who { font-style: normal; color: var(--c); font-family: var(--sans); font-weight: 650; margin-right: 10px; }
+.step code { max-width: 640px; }
+.step { position: relative; z-index: 2; padding: 11px 12px; border-radius: 13px; background: linear-gradient(180deg, #17202d, #111822); border: 1px solid var(--line2); cursor: pointer; transition: transform .15s, border-color .15s, box-shadow .15s; }
+.step:hover { transform: translateY(-1px); border-color: rgba(255,255,255,.28); }
+.step.on { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(111,216,255,.15); }
+.step .tm { font: 11px var(--mono); color: var(--mute); display: flex; justify-content: space-between; }
+.step .tx { font-size: 13px; margin-top: 4px; }
+.step code { display: block; margin-top: 8px; padding: 7px 9px; border-radius: 8px; background: #0a0f16; border: 1px solid rgba(255,255,255,.05); font: 11.5px/1.5 var(--mono); color: #c9d6e6; white-space: pre-wrap; word-break: break-word; }
+.step code .ln { color: #4f5b6c; margin-right: 8px; user-select: none; }
+.step code .hl { background: rgba(255,107,125,.16); box-shadow: -3px 0 0 #ff6b7d; padding: 1px 2px; }
+.step .data { display: inline-block; margin-top: 8px; font: 11px var(--mono); color: #ffd9a0; background: rgba(255,210,122,.07); border: 1px solid rgba(255,210,122,.18); border-radius: 6px; padding: 2px 7px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step.broken { background: linear-gradient(180deg, rgba(255,107,125,.16), rgba(255,107,125,.05)); border-color: rgba(255,107,125,.6); box-shadow: 0 0 0 1px rgba(255,107,125,.25), 0 14px 40px -16px rgba(255,107,125,.7); }
+.step.broken::after { content: "这一环断了"; position: absolute; top: -10px; right: 10px; font-size: 11px; font-weight: 650; color: #fff; background: linear-gradient(180deg, #ff7d8d, #e04058); border-radius: 999px; padding: 1px 9px; box-shadow: 0 4px 14px -4px rgba(255,107,125,.9); }
+.step.good .tm b { color: var(--ok); }
+.step.end { border-style: dashed; }
+#wires { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; overflow: visible; }
+.drawerbar { display: flex; align-items: center; gap: 10px; color: var(--dim); font-size: 13px; }
+.drawerbar .btn { height: 30px; font-size: 12px; }
+.raw { margin-top: 10px; font: 11.5px/1.7 var(--mono); color: #b9c6d6; background: #0a0f16; border: 1px solid rgba(255,255,255,.05); border-radius: 10px; padding: 10px 12px; max-height: 150px; overflow: auto; white-space: pre; }
+.raw .hit { color: #fff; background: rgba(111,216,255,.12); }
+
+/* AI */
+.ai { padding: 0; position: sticky; top: 76px; overflow: hidden; }
+.ai .hd { display: flex; align-items: center; gap: 10px; padding: 16px 18px; border-bottom: 1px solid var(--line); background: linear-gradient(90deg, rgba(180,155,255,.12), transparent); }
+.ai .hd i { width: 30px; height: 30px; border-radius: 10px; background: conic-gradient(from 90deg, #b49bff, #6fd8ff, #b49bff); box-shadow: 0 0 22px rgba(180,155,255,.5); }
+.ai .hd b { display: block; }
+.ai .hd small { color: var(--mute); }
+.ai .body { padding: 16px 18px; }
+.ai p { margin: 0 0 12px; color: #d4dce7; font-size: 13.5px; }
+.ai p b { color: #fff; }
+.ev { display: grid; grid-template-columns: 16px 1fr; gap: 8px; font-size: 12.5px; color: var(--dim); margin-bottom: 6px; }
+.ev i { width: 6px; height: 6px; border-radius: 50%; background: var(--violet); margin: 7px auto 0; }
+.diff { margin: 14px 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--line2); font: 12px/1.6 var(--mono); }
+.diff .fn { display: flex; justify-content: space-between; padding: 7px 12px; background: rgba(255,255,255,.04); color: var(--dim); font-size: 11.5px; }
+.diff div.l { padding: 1px 12px; white-space: pre-wrap; word-break: break-word; }
+.diff .del { background: rgba(255,107,125,.12); color: #ffb3bd; }
+.diff .add { background: rgba(95,227,161,.12); color: #b8f5d4; }
+.diff .ctx { color: #8a97a8; }
+.ai .acts { display: flex; gap: 8px; }
+.ai .acts .btn { flex: 1; }
+.verify { margin-top: 14px; padding: 12px; border-radius: 12px; background: rgba(95,227,161,.06); border: 1px solid rgba(95,227,161,.18); font-size: 12.5px; color: #c4f2da; }
+.verify .row { display: flex; justify-content: space-between; }
+.ask { display: flex; gap: 8px; padding: 14px 18px 18px; border-top: 1px solid var(--line); }
+.ask input { flex: 1; min-width: 0; height: 38px; border-radius: 12px; border: 1px solid var(--line2); background: rgba(0,0,0,.25); color: var(--text); padding: 0 12px; font: inherit; }
+
+@media (max-width: 1280px) { .wrap { grid-template-columns: 300px minmax(0, 1fr); } .ai { grid-column: 1 / -1; position: static; } }
+@media (max-width: 860px) {
+  .stage3d { height: 300px; }
+  .wrap { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .promises { position: static; }
+  .faces { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .row { grid-template-columns: 136px minmax(0, 1fr); }
+  .drawerbar { flex-wrap: wrap; }
+  .drawerbar > span:not(.grow) { flex-basis: 100%; order: 2; font-size: 12px; }
+  .drawerbar .grow { display: none; }
+  .drawerbar .btn { order: 3; flex-shrink: 0; }
+  .chainhead { flex-wrap: wrap; }
+  .top { flex-wrap: wrap; }
+  .top .crumb { order: 3; width: 100%; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo"><i></i>Tabboard</div>
+  <span class="crumb">管道防冻 · <b>Pico 探头 + 树莓派网关</b></span>
+  <span class="pill warn">设计稿 · 演示数据</span>
+  <span class="grow"></span>
+  <span class="pill">4 个情景 × 4 条承诺 · 上次全跑 6 分 12 秒</span>
+  <button class="btn primary">▶ 全部重跑</button>
+</header>
+
+<div class="wrap">
+  <!-- promises -->
+  <aside class="glass promises">
+    <h2>系统的承诺</h2>
+    <div class="score">
+      <svg class="ring" viewBox="0 0 54 54"><circle cx="27" cy="27" r="22" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="6"/><circle id="ringArc" cx="27" cy="27" r="22" fill="none" stroke="url(#rg)" stroke-width="6" stroke-linecap="round" transform="rotate(-90 27 27)"/><defs><linearGradient id="rg"><stop offset="0" stop-color="#5fe3a1"/><stop offset="1" stop-color="#6fd8ff"/></linearGradient></defs></svg>
+      <div><b id="kept">12 / 16</b><small id="brokenN">情景里守住的承诺</small></div>
+    </div>
+    <div class="scen-head"><span></span><span title="正常的一夜">平常<br>夜</span><span title="寒潮来了">寒潮</span><span title="线缆受干扰">线缆<br>干扰</span><span title="热电偶松了">热电偶<br>松了</span></div>
+    <div id="plist"></div>
+    <button class="addp">＋ 用一句话写一条新承诺</button>
+  </aside>
+
+  <!-- center -->
+  <main class="center">
+    <section class="glass card">
+      <div class="headline">
+        <div class="badge" id="hBadge">✕</div>
+        <div style="flex:1;min-width:0">
+          <h1 id="hTitle"></h1>
+          <p id="hSub"></p>
+          <div class="chips" id="hChips"></div>
+        </div>
+      </div>
+      <div class="stage3d"><canvas id="scene3d" aria-label="现场三维视图：大棚、灌溉管、田间探头和网关控制箱"></canvas>
+        <div class="moment" id="moment"></div>
+        <div class="views" role="group" aria-label="镜头"><button data-v="site" aria-pressed="true">全景</button><button data-v="probe">探头</button><button data-v="gw">网关</button><button data-v="pipe">管道</button></div>
+      </div>
+      <div class="faces" id="faces">
+        <div class="face" style="--c:var(--lane-pipe)"><div class="nm"><i></i>管道 · 实际温度</div><div class="val" id="fPipe">-</div><div class="therm"><b id="fTherm"></b></div><div class="sub" id="fPipeSub" style="margin-top:8px"></div></div>
+        <div class="face" style="--c:var(--lane-probe)"><div class="nm"><i></i>田间探头 · OLED</div><canvas id="fOled" width="128" height="64"></canvas><div class="sub" id="fProbeSub" style="margin-top:6px"></div></div>
+        <div class="face" style="--c:var(--lane-gw)"><div class="nm"><i></i>网关 · 屏幕</div><canvas id="fGw" width="480" height="240" style="image-rendering:auto"></canvas><div class="sub" id="fGwSub" style="margin-top:6px"></div></div>
+        <div class="face" style="--c:var(--lane-heat)"><div class="nm"><i></i>加热带 · 继电器 GP15</div><div class="relay"><div class="lamp" id="fLamp"></div><div><div class="val" id="fHeat" style="margin:0;font-size:20px">关</div><div class="sub" id="fHeatSub"></div></div></div></div>
+      </div>
+      <div class="scrub">
+        <svg id="scrub" aria-label="时间轴，拖动回到任意时刻"></svg>
+        <div class="legend"><span><i style="background:var(--lane-pipe)"></i>管道实际温度</span><span><i style="background:var(--lane-probe)"></i>探头报的温度</span><span><i style="background:rgba(255,157,92,.6);height:8px"></i>加热带开着</span><span><i style="background:var(--bad)"></i>证据链上的事件</span><span style="margin-left:auto;color:var(--mute)">拖动时间轴，上面四台设备回到那一刻</span></div>
+      </div>
+    </section>
+
+    <section class="glass card">
+      <div class="chainhead"><h2>证据链</h2><p id="chainSub"></p></div>
+      <div class="lanekey" id="laneKey"></div>
+      <div class="lanes" id="lanes"><svg id="wires"></svg></div>
+    </section>
+
+    <section class="glass card">
+      <div class="drawerbar"><b style="color:var(--text)">原始数据</b><span>点证据链上的一步，这里定位到那一刻的串口行、报文和日志</span><span class="grow"></span><button class="btn">串口</button><button class="btn">网络报文</button><button class="btn">日志</button><button class="btn">终端</button></div>
+      <div class="raw" id="raw"></div>
+    </section>
+  </main>
+
+  <!-- AI -->
+  <aside class="glass ai">
+    <div class="hd"><i></i><div><b>AI 助手</b><small>读过两边的代码、这一夜的全部数据</small></div></div>
+    <div class="body" id="aiBody"></div>
+    <div class="ask"><input placeholder="问这条证据链，例如：探头那边要不要也改？"><button class="btn primary">问</button></div>
+  </aside>
+</div>
+
+<script type="module">
+import { createField } from './field3d.js';
+const $ = (id) => document.getElementById(id);
+const MONO = 'ui-monospace, Menlo, Consolas, monospace', SANS = 'system-ui, "PingFang SC", "Microsoft YaHei", sans-serif';
+const LANES = [['pipe', '管道 / 热电偶', '--lane-pipe'], ['probe', '田间探头 Pico', '--lane-probe'], ['wire', '串口线', '--lane-wire'], ['gw', '网关 树莓派', '--lane-gw'], ['heat', '加热带', '--lane-heat']];
+const SC = ['night', 'cold', 'noise', 'tc'];
+
+// ── a scripted night per scenario: one tick = 8 minutes, 22:00 -> 06:00 ──
+const clock = (k) => { const m = 22 * 60 + Math.round(k * 8); return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+function simulate(sc) {
+  const air = { night: (k) => 6 - k * 0.05, cold: (k) => (k < 12 ? 6 - k * 0.15 : Math.max(-6, 4.2 - (k - 12) * 0.38)), noise: (k) => 5 - k * 0.12, tc: (k) => (k < 5 ? 3.5 : Math.max(-7, 3.5 - (k - 5) * 0.32)) }[sc];
+  let pipe = 7.5, heat = false, alive = true; const out = [];
+  for (let k = 0; k <= 60; k++) {
+    const a = air(k), target = heat ? Math.max(a + 9, 6.5) : a + 1.2; pipe += (target - pipe) * 0.16;
+    const tcBroken = sc === 'tc' && k >= 5;
+    const reported = tcBroken ? null : Math.round(pipe * 4) / 4;
+    if (sc === 'noise' && k === 13) alive = false;                     // the gateway dies on a garbled line
+    if (alive) { const want = reported == null ? heat : reported < 3 ? true : reported > 6 ? false : heat; heat = want; } // original gw.py: None is ignored
+    out.push({ k, air: a, pipe, reported, heat, alive, seq: k + 1 });
+  }
+  return out;
+}
+const RUNS = Object.fromEntries(SC.map((s) => [s, simulate(s)]));
+
+// ── promises ──
+const PROMISES = [
+  { id: 'freeze', t: '管道整夜不结冰', d: '管温始终高于 0°C', res: { night: 1, cold: 1, noise: 1, tc: 0 } },
+  { id: 'safe', t: '传感器坏了按安全的一边处理', d: '管温未知时打开加热带', res: { night: 1, cold: 1, noise: 1, tc: 0 } },
+  { id: 'alive', t: '坏数据不能让网关停', d: '串口上来乱码，网关继续工作', res: { night: 1, cold: 1, noise: 0, tc: 1 } },
+  { id: 'nolost', t: '读数一条不少记下来', d: '探头发出的每一条都进网关的记录', res: { night: 1, cold: 1, noise: 0, tc: 1 } },
+];
+// evidence chains for the broken ones (steps: lane, tick, text, code/data, state)
+const CHAINS = {
+  'safe:tc': { sc: 'tc', sub: '“热电偶松了”情景里，从传感器到加热带，跨 3 台设备、2 份代码', steps: [
+    { lane: 'pipe', k: 5, tx: '热电偶从管卡上脱落（情景注入）', data: 'MAX31855 帧 0x00010001 · 故障位 = 1' },
+    { lane: 'probe', k: 5, tx: '探头读到故障位，正确地报“温度未知”', code: [[47, 'if frame & 0x10000:'], [48, '    return None', 'ok']], good: true },
+    { lane: 'wire', k: 5.1, tx: '这一行发给网关', data: '$TLM,{"seq":6,"air_c":3.5,"pipe_c":null}*3A' },
+    { lane: 'gw', k: 5.2, tx: '网关把“不知道温度”当成“不用管”', code: [[51, "pipe = reading['pipe_c']"], [52, 'if pipe is not None and pipe < HEAT_ON_BELOW', 'bad']], broken: true },
+    { lane: 'heat', k: 5.3, tx: '没有命令发出，加热带一直关着', data: 'GP15 = 0 · 一直到天亮（7 小时 20 分）' },
+    { lane: 'pipe', k: 44, tx: '管道实际降到 0°C 以下，探头已经看不到', data: '', end: true, freezeEnd: true },
+  ] },
+  'freeze:tc': null, // same chain as safe:tc
+  'alive:noise': { sc: 'noise', sub: '“线缆受干扰”情景里，一行乱码让网关进程退出', steps: [
+    { lane: 'wire', k: 13, tx: '长线缆上的干扰，混进一行坏数据', data: '\\x00\\xff$TLM,{"seq":' },
+    { lane: 'gw', k: 13.1, tx: '网关拆分这一行时抛异常，进程退出', code: [[41, "body, cs = line[1:].split('*')", 'bad'], [0, 'ValueError: not enough values to unpack']], broken: true },
+    { lane: 'probe', k: 14, tx: '探头照常每 8 分钟发一条，但没人在读', data: '#14 … #61 照常发出' },
+    { lane: 'gw', k: 60, tx: '网关的记录停在 #13，之后 48 条全丢', data: 'readings.jsonl: 13 行', end: true },
+  ] },
+  'nolost:noise': null,
+};
+CHAINS['freeze:tc'] = CHAINS['safe:tc']; CHAINS['nolost:noise'] = CHAINS['alive:noise'];
+// the consequence step comes from the simulated night: when the pipe really went below 0 °C
+{ const run = RUNS.tc, k0 = run.findIndex((r) => r.pipe < -0.3), min = Math.min(...run.map((r) => r.pipe)), end = CHAINS['safe:tc'].steps.find((x) => x.freezeEnd);
+  end.k = k0; end.data = `${clock(k0)} 实际 ${run[k0].pipe.toFixed(1)}°C · 天亮前最低 ${min.toFixed(1)}°C`; }
+const AI = {
+  tc: { p: ['<b>根因在网关第 52 行。</b>探头在热电偶断线时报 <code>pipe_c: null</code>，这是对的；网关的条件 <code>pipe is not None and …</code> 把“不知道温度”当成了“不用加热”，于是一直到天亮都没有任何动作。'],
+    ev: ['22:40 起探头连续 56 条 pipe_c 为 null', '网关日志只有 reading，没有一条 CMD,HEAT', '同一夜室外从 3.5°C 降到 −7°C'],
+    diff: ['gateway/gw.py', 52, [['ctx', "pipe = reading['pipe_c']"], ['del', 'if pipe is not None and pipe < HEAT_ON_BELOW and heat != 1:'], ['add', '# 管温未知（热电偶故障）时按安全侧：开加热并上报'], ['add', 'if (pipe is None or pipe < HEAT_ON_BELOW) and heat != 1:']]],
+    verify: [['热电偶松了 · 管道不结冰', '✓ 最低 5.1°C'], ['热电偶松了 · 安全侧', '✓ 22:41 开加热'], ['其余 3 个情景', '✓ 未受影响']] },
+  noise: { p: ['<b>根因在网关第 41 行。</b>它默认每一行都是好的：没有检查开头的 <code>$</code>、没有核对校验和，乱码一来 <code>split</code> 就抛异常，整个进程退出。探头那边没问题。'],
+    ev: ['23:44 串口上出现 \\x00\\xff$TLM,{"seq":', '同一秒网关日志 ValueError，之后再无输出', '探头之后又发了 48 条'],
+    diff: ['gateway/gw.py', 41, [['del', "body, cs = line[1:].split('*')"], ['add', 'reading = parse(raw)          # 校验 $ 开头、XOR 校验和、JSON'], ['add', 'if reading is None:'], ['add', "    bad += 1; continue          # 坏行计数后丢弃，不让进程退出"]]],
+    verify: [['线缆受干扰 · 网关不停', '✓ 丢弃 1 行坏数据'], ['线缆受干扰 · 读数不少', '✓ #1–#61 全在'], ['其余 3 个情景', '✓ 未受影响']] },
+};
+
+let sel = { p: 'safe', sc: 'tc' }, cursor = 6;
+
+function renderPromises() {
+  let kept = 0, total = 0;
+  $('plist').innerHTML = PROMISES.map((p) => `<div class="prom ${sel.p === p.id ? 'sel' : ''}" data-p="${p.id}"><div class="t">${p.t}<small>${p.d}</small></div>${SC.map((s) => { total++; kept += p.res[s]; return `<div class="dot ${p.res[s] ? 'ok' : 'bad'} ${sel.p === p.id && sel.sc === s ? 'cur' : ''}" data-s="${s}" title="${s}">${p.res[s] ? '✓' : '✕'}</div>`; }).join('')}</div>`).join('');
+  $('kept').textContent = `${kept} / ${total}`; $('brokenN').textContent = `情景里守住的承诺 · ${total - kept} 处被打破`;
+  const c = 2 * Math.PI * 22; $('ringArc').setAttribute('stroke-dasharray', `${(kept / total) * c} ${c}`);
+  document.querySelectorAll('.prom').forEach((el) => el.onclick = (e) => {
+    const p = PROMISES.find((x) => x.id === el.dataset.p), s = e.target.dataset.s ?? SC.find((x) => !p.res[x]) ?? 'cold';
+    sel = { p: p.id, sc: s }; cursor = CHAINS[`${p.id}:${s}`]?.steps[0].k ?? 30; renderAll();
+  });
+}
+
+function renderHead() {
+  const p = PROMISES.find((x) => x.id === sel.p), ok = p.res[sel.sc], run = RUNS[sel.sc];
+  const scName = { night: '正常的一夜', cold: '寒潮来了', noise: '线缆受干扰', tc: '热电偶松了' }[sel.sc];
+  $('hBadge').textContent = ok ? '✓' : '✕'; $('hBadge').className = 'badge' + (ok ? ' ok' : '');
+  $('hTitle').textContent = `${ok ? '守住了' : '被打破'}：${p.t}`;
+  const min = Math.min(...run.map((r) => r.pipe));
+  $('hSub').textContent = ok ? `“${scName}”情景里这条承诺成立。` : `“${scName}”情景里，${sel.p === 'freeze' || sel.p === 'safe' ? `管道最低降到 ${min.toFixed(1)}°C` : '网关在 23:44 停止了记录'}。下面是从源头到后果的每一环。`;
+  const heatMin = run.filter((r) => r.heat).length * 8;
+  $('hChips').innerHTML = [`情景 <b>${scName}</b>`, `室外最低 <b>${Math.min(...run.map((r) => r.air)).toFixed(1)}°C</b>`, `管道最低 <b>${min.toFixed(1)}°C</b>`, `加热带开了 <b>${Math.floor(heatMin / 60)} 小时 ${heatMin % 60} 分</b>`, `探头发出 <b>61 条</b>`].map((x) => `<span class="chip">${x}</span>`).join('');
+}
+
+// device faces at the cursor
+function drawOled(r) {
+  const c = $('fOled'), g = c.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#fff'; g.textBaseline = 'top';
+  g.font = `bold 10px ${MONO}`; g.fillText('PIPE', 2, 2); g.fillText(`#${r.seq}`, 96, 2); g.fillRect(0, 14, 128, 1);
+  const big = r.reported == null ? '--.-' : r.reported.toFixed(1);
+  g.font = `bold 22px ${MONO}`; g.fillText(big, 2, 18); const w = g.measureText(big).width;
+  g.font = `bold 10px ${MONO}`; g.fillText(r.reported == null ? 'FAULT' : 'C', 5 + w, 20);
+  g.fillText(`AIR ${r.air.toFixed(1)}`, 2, 46);
+  if (r.heat) { g.fillRect(84, 44, 44, 13); g.fillStyle = '#000'; } else { g.strokeStyle = '#fff'; g.strokeRect(84.5, 44.5, 43, 12); }
+  g.fillText('HEAT', 92, 46);
+  const d = g.getImageData(0, 0, 128, 64);
+  for (let i = 0; i < d.data.length; i += 4) { const on = d.data[i] > 110; d.data[i] = on ? 150 : 2; d.data[i + 1] = on ? 236 : 4; d.data[i + 2] = on ? 255 : 8; }
+  g.putImageData(d, 0, 0);
+}
+function drawGw(r) {
+  const c = $('fGw'), g = c.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0);
+  const grd = g.createLinearGradient(0, 0, 0, 120); grd.addColorStop(0, '#121a26'); grd.addColorStop(1, '#0b1018'); g.fillStyle = grd; g.fillRect(0, 0, 240, 120);
+  g.fillStyle = '#1b2533'; g.fillRect(0, 0, 240, 20); g.fillStyle = '#cfd8e3'; g.font = `600 11px ${SANS}`; g.fillText('管道防冻 · 网关', 8, 14);
+  g.fillStyle = r.alive ? '#5fe3a1' : '#ff6b7d'; g.beginPath(); g.arc(228, 10, 4, 0, 7); g.fill();
+  if (!r.alive) { g.fillStyle = '#ff6b7d'; g.font = `700 18px ${SANS}`; g.fillText('程序已退出', 12, 62); g.fillStyle = '#677487'; g.font = `11px ${SANS}`; g.fillText('最后一条 #13 · 23:44', 12, 84); return; }
+  g.fillStyle = '#8b97a8'; g.font = `10px ${SANS}`; g.fillText('管道温度', 10, 38);
+  g.fillStyle = r.reported == null ? '#ff6b7d' : '#eaf0f7'; g.font = `700 30px ${MONO}`; g.fillText(r.reported == null ? '未知' : r.reported.toFixed(1) + '°', 10, 72);
+  g.fillStyle = r.heat ? '#ffb547' : '#263140'; g.beginPath(); g.roundRect(150, 34, 80, 40, 9); g.fill();
+  g.fillStyle = r.heat ? '#1b1205' : '#8b97a8'; g.font = `700 14px ${SANS}`; g.fillText(r.heat ? '加热中' : '加热关', 168, 59);
+  g.fillStyle = '#677487'; g.font = `10px ${SANS}`; g.fillText(`已记 ${r.seq} 条 · 坏行 0`, 10, 106);
+}
+function renderFaces() {
+  const run = RUNS[sel.sc], r = run[Math.max(0, Math.min(60, Math.round(cursor)))];
+  $('fPipe').innerHTML = `${r.pipe.toFixed(1)}<small>°C</small>`; $('fPipe').style.color = r.pipe < 0 ? 'var(--bad)' : r.pipe < 3 ? 'var(--cyan)' : 'var(--text)';
+  $('fTherm').style.left = `${Math.max(0, Math.min(100, ((r.pipe + 8) / 20) * 100))}%`;
+  $('fPipeSub').textContent = `${clock(r.k)} · 室外 ${r.air.toFixed(1)}°C${r.pipe < 0 ? ' · 正在结冰' : ''}`;
+  drawOled(r); $('fProbeSub').textContent = r.reported == null ? '热电偶故障：报温度未知' : `第 ${r.seq} 条已发给网关`;
+  drawGw(r); $('fGwSub').textContent = r.alive ? 'gw.py · 本地看板' : 'gw.py 已退出（ValueError）';
+  $('fLamp').className = 'lamp' + (r.heat ? ' on' : ''); $('fHeat').textContent = r.heat ? '开' : '关'; $('fHeat').style.color = r.heat ? 'var(--lane-heat)' : 'var(--dim)';
+  $('fHeatSub').textContent = r.heat ? '网关下令开' : r.pipe < 3 ? '该开却没开' : '不需要加热';
+  $('fHeatSub').style.color = !r.heat && r.pipe < 3 ? 'var(--bad)' : '';
+  field?.set({ air: r.air, pipe: r.pipe, heat: r.heat, alive: r.alive, probeOk: r.reported != null }); field?.screensChanged();
+  $('moment').innerHTML = `${clock(r.k)}<small>室外 ${r.air.toFixed(1)}°C · 管道 ${r.pipe.toFixed(1)}°C</small>`;
+  renderScrub(); renderRaw();
+}
+
+// the scrubber: true pipe temperature vs what the probe reported, heater bands, chain markers, cursor
+function renderScrub() {
+  const svg = $('scrub'), W = svg.clientWidth || 700, H = 150, L = 34, R = 10, T = 10, B = 22;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const run = RUNS[sel.sc], x = (k) => L + (k / 60) * (W - L - R), y = (v) => T + ((14 - v) / 22) * (H - T - B);
+  let s = `<defs><linearGradient id="fillP" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(111,216,255,.28)"/><stop offset="1" stop-color="rgba(111,216,255,0)"/></linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(255,107,125,.0)"/><stop offset="1" stop-color="rgba(255,107,125,.12)"/></linearGradient></defs>`;
+  s += `<rect x="${L}" y="${y(0)}" width="${W - L - R}" height="${y(-8) - y(0)}" fill="url(#ice)"/><text x="${W - R - 4}" y="${y(0) + 12}" fill="rgba(255,107,125,.7)" font-size="10" text-anchor="end">0°C 以下：结冰</text>`;
+  for (const v of [-6, 0, 6, 12]) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(130,160,200,.08)"/><text x="${L - 6}" y="${y(v) + 3}" fill="#677487" font-size="10" text-anchor="end">${v}°</text>`;
+  for (let k = 0; k <= 60; k += 15) s += `<text x="${x(k)}" y="${H - 6}" fill="#677487" font-size="10" text-anchor="${k ? (k === 60 ? 'end' : 'middle') : 'start'}">${clock(k)}</text>`;
+  let from = null; run.forEach((r, i) => { if (r.heat && from == null) from = i; if ((!r.heat || i === 60) && from != null) { s += `<rect x="${x(from)}" y="${T}" width="${x(i) - x(from)}" height="${H - T - B}" fill="rgba(255,157,92,.10)" rx="4"/>`; from = null; } });
+  const path = (key) => { let d = '', pen = false; run.forEach((r, i) => { const v = r[key]; if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; pen = true; }); return d; };
+  const area = path('pipe') + `L${x(60)} ${H - B}L${x(0)} ${H - B}Z`;
+  s += `<path d="${area}" fill="url(#fillP)"/><path d="${path('pipe')}" fill="none" stroke="var(--lane-pipe)" stroke-width="2.4"/>`;
+  s += `<path d="${path('reported')}" fill="none" stroke="var(--lane-probe)" stroke-width="1.6" stroke-dasharray="1 4" stroke-linecap="round"/>`;
+  const chain = CHAINS[`${sel.p}:${sel.sc}`];
+  for (const st of chain?.steps ?? []) s += `<circle cx="${x(st.k)}" cy="${T + 6}" r="${st.broken ? 6 : 4}" fill="${st.broken ? 'var(--bad)' : 'rgba(255,107,125,.55)'}" stroke="#0b1018" stroke-width="2"/>`;
+  const cx = x(cursor);
+  s += `<line x1="${cx}" x2="${cx}" y1="${T}" y2="${H - B}" stroke="#fff" stroke-width="1.5"/><rect x="${cx - 26}" y="${H - B + 2}" width="52" height="16" rx="8" fill="#fff"/><text x="${cx}" y="${H - B + 14}" fill="#0a0e14" font-size="10.5" font-weight="700" text-anchor="middle">${clock(cursor)}</text>`;
+  svg.innerHTML = s;
+}
+const scrub = $('scrub');
+const toK = (e) => { const r = scrub.getBoundingClientRect(); return Math.max(0, Math.min(60, ((e.clientX - r.left - 34 * r.width / (scrub.viewBox.baseVal.width || r.width)) / (r.width * (1 - 44 / (scrub.viewBox.baseVal.width || r.width)))) * 60)); };
+let drag = false;
+scrub.addEventListener('pointerdown', (e) => { drag = true; scrub.setPointerCapture(e.pointerId); cursor = toK(e); renderFaces(); });
+scrub.addEventListener('pointermove', (e) => { if (drag) { cursor = toK(e); renderFaces(); } });
+scrub.addEventListener('pointerup', () => { drag = false; });
+
+// the evidence chain as a subway map: one coloured line per device on the left, each step a stop on its
+// device's line, the path hopping between lines in order; the step card fills the rest of the row
+const TRACK = (i) => 20 + i * 26;
+function renderChain() {
+  const chain = CHAINS[`${sel.p}:${sel.sc}`], box = $('lanes');
+  box.querySelectorAll('.row').forEach((n) => n.remove());
+  $('laneKey').innerHTML = LANES.map(([, name, c]) => `<span style="--c:var(${c})"><i></i>${name}</span>`).join('');
+  if (!chain) { $('chainSub').textContent = '这个情景里承诺成立：证据是整夜的数据（上面的曲线），没有断开的环。'; drawWires(); return; }
+  $('chainSub').textContent = chain.sub;
+  chain.steps.forEach((st, i) => {
+    const lane = LANES.find((l) => l[0] === st.lane);
+    const code = st.code ? `<code>${st.code.map(([n, t, mark]) => `<span class="ln">${n || '  '}</span>${mark === 'bad' ? `<span class="hl">${esc(t)}</span>` : esc(t)}`).join('\n')}</code>` : '';
+    box.insertAdjacentHTML('beforeend', `<div class="row"><div></div><div class="step ${st.broken ? 'broken' : ''} ${st.good ? 'good' : ''} ${st.end ? 'end' : ''}" data-i="${i}" data-lane="${st.lane}" style="--c:var(${lane[2]})">
+      <div class="tm"><span><em class="who">${lane[1]}</em>${clock(st.k)}</span><b>${st.good ? '✓ 这一环没问题' : st.end ? '后果' : ''}</b></div><div class="tx">${st.tx}</div>${code}${st.data ? `<span class="data">${esc(st.data)}</span>` : ''}</div></div>`);
+  });
+  box.querySelectorAll('.step').forEach((el) => el.onclick = () => {
+    const st = chain.steps[+el.dataset.i]; cursor = st.k; renderFaces(); renderChainState();
+    setView({ probe: 'probe', gw: 'gw', pipe: 'pipe', heat: 'pipe', wire: 'site' }[st.lane]);
+    if (st.lane === 'wire' || st.lane === 'probe') field?.pulse('up');
+    if (st.broken) field?.pulse('bad');
+  });
+  renderChainState();
+  requestAnimationFrame(drawWires);
+}
+// only the step nearest the cursor is lit (several can share a minute)
+function nearestStep(chain) { let best = -1, d = 0.6; chain.steps.forEach((st, i) => { const x = Math.abs(cursor - st.k); if (x <= d) { d = x; best = i; } }); return best; }
+function renderChainState() { const chain = CHAINS[`${sel.p}:${sel.sc}`]; if (!chain) return; const n = nearestStep(chain); document.querySelectorAll('.step').forEach((el) => el.classList.toggle('on', +el.dataset.i === n)); }
+function drawWires() {
+  const svg = $('wires'), box = $('lanes'), b = box.getBoundingClientRect(); svg.setAttribute('width', 160); svg.setAttribute('height', b.height);
+  const steps = [...box.querySelectorAll('.step')];
+  let s = '';
+  LANES.forEach(([, , c], i) => { s += `<line x1="${TRACK(i)}" x2="${TRACK(i)}" y1="0" y2="${b.height}" stroke="var(${c})" stroke-opacity=".16" stroke-width="3" stroke-linecap="round"/>`; });
+  const pts = steps.map((el) => { const r = el.getBoundingClientRect(), li = LANES.findIndex((l) => l[0] === el.dataset.lane); return { x: TRACK(li), y: r.top - b.top + 22, c: LANES[li][2], el }; });
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], c = pts[i], bad = a.el.classList.contains('broken') || c.el.classList.contains('broken'), my = (a.y + c.y) / 2;
+    s += `<path d="M${a.x} ${a.y} C ${a.x} ${my}, ${c.x} ${my}, ${c.x} ${c.y}" fill="none" stroke="${bad ? '#ff6b7d' : 'rgba(220,232,245,.75)'}" stroke-width="${bad ? 3 : 2.4}" ${bad ? 'stroke-dasharray="7 6"' : ''} stroke-linecap="round"/>`;
+  }
+  for (const p of pts) {
+    const broken = p.el.classList.contains('broken');
+    s += `<circle cx="${p.x}" cy="${p.y}" r="${broken ? 10 : 8}" fill="${broken ? 'rgba(255,107,125,.25)' : 'rgba(0,0,0,0)'}"/><circle cx="${p.x}" cy="${p.y}" r="6" fill="#0b1018" stroke="${broken ? '#ff6b7d' : `var(${p.c})`}" stroke-width="3"/>`;
+    s += `<path d="M${p.x + 10} ${p.y} H 150" stroke="var(${p.c})" stroke-opacity=".35" stroke-width="1.5" stroke-dasharray="2 4"/>`;
+  }
+  svg.innerHTML = s;
+}
+const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+
+function renderRaw() {
+  const run = RUNS[sel.sc], k = Math.round(cursor), lines = [];
+  for (let i = Math.max(0, k - 3); i <= Math.min(60, k + 3); i++) {
+    const r = run[i], body = `TLM,${JSON.stringify({ seq: r.seq, air_c: +r.air.toFixed(2), pipe_c: r.reported })}`;
+    lines.push(`<span class="${i === k ? 'hit' : ''}">${clock(i)}  probe → gateway   $${esc(body)}</span>`);
+    if (sel.sc === 'noise' && i === 13) lines.push(`<span class="${i === k ? 'hit' : ''}">${clock(i)}  probe → gateway   \\x00\\xff$TLM,{"seq":        ← 干扰</span>`, `<span style="color:#ff9aa8">${clock(i)}  gateway  [log]   ValueError: not enough values to unpack (expected 2, got 1)</span>`);
+  }
+  $('raw').innerHTML = lines.join('\n');
+}
+
+function renderAI() {
+  const a = AI[sel.sc], p = PROMISES.find((x) => x.id === sel.p);
+  if (!a || p.res[sel.sc]) { $('aiBody').innerHTML = `<p>这一格是 <b>✓</b>，没有需要修的。想看证据就拖动时间轴：加热带在管温低于 3°C 时打开、高于 6°C 时关闭，整夜最低 ${Math.min(...RUNS[sel.sc].map((r) => r.pipe)).toFixed(1)}°C。</p>`; return; }
+  const [file, line, rows] = a.diff;
+  $('aiBody').innerHTML = `${a.p.map((x) => `<p>${x}</p>`).join('')}<div class="label" style="margin:4px 0 8px">证据</div>${a.ev.map((e) => `<div class="ev"><i></i><span>${esc(e)}</span></div>`).join('')}
+    <div class="diff"><div class="fn"><span>${file}</span><span>第 ${line} 行附近</span></div>${rows.map(([k, t]) => `<div class="l ${k}">${k === 'del' ? '− ' : k === 'add' ? '+ ' : '  '}${esc(t)}</div>`).join('')}</div>
+    <div class="acts"><button class="btn">撤销</button><button class="btn primary">接受并重跑</button></div>
+    <div class="verify"><div class="label" style="color:#8fd9b2;margin-bottom:6px">AI 已在副本上试跑过</div>${a.verify.map(([k, v]) => `<div class="row"><span>${k}</span><b>${v}</b></div>`).join('')}</div>`;
+}
+
+let field = null;
+try { field = createField($('scene3d'), { oled: $('fOled'), gwScreen: $('fGw'), onPick: (v) => setView(v) }); } catch (e) { $('scene3d').replaceWith(Object.assign(document.createElement('p'), { textContent: '这个浏览器打不开 3D 视图。' })); }
+function setView(v) { field?.focus(v); document.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); }
+document.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => setView(b.dataset.v)));
+function renderAll() { renderPromises(); renderHead(); renderChain(); renderFaces(); renderAI(); }
+new ResizeObserver(() => { renderScrub(); drawWires(); }).observe(document.body);
+const q = new URLSearchParams(location.search);
+if (q.get('p')) sel = { p: q.get('p'), sc: q.get('sc') ?? 'tc' };
+cursor = +(q.get('at') ?? (CHAINS[`${sel.p}:${sel.sc}`]?.steps[3]?.k ?? 30));
+renderAll();
+</script>
+</body>
+</html>

@@ -9,11 +9,15 @@ UART0 to the gateway, NMEA style with an XOR checksum:
 and it obeys the gateway's commands for the pipe heater relay on GP15:
 
     $CMD,HEAT,1*0B
+
+The latest reading and the heater state are shown on a 128x64 SSD1306 OLED (I2C0, address 0x3C).
 """
 import json
 import time
 
+import framebuf
 from machine import ADC, I2C, SPI, UART, Pin
+from ssd1306 import SSD1306
 
 uart = UART(0, 115200, tx=Pin(0), rx=Pin(1))
 i2c = I2C(0, sda=Pin(4), scl=Pin(5), freq=100_000)
@@ -24,6 +28,40 @@ heater = Pin(15, Pin.OUT, value=0)
 
 TMP102 = 0x48
 DRY_V, WET_V = 2.8, 1.2          # probe output in dry air and in water
+oled = SSD1306(i2c)
+
+
+def big(text, x, y, k=3):
+    """The built-in font is 8x8; draw it k times larger for the main number."""
+    w = 8 * len(text)
+    glyphs = framebuf.FrameBuffer(bytearray(w), w, 8, framebuf.MONO_VLSB)
+    glyphs.text(text, 0, 0, 1)
+    for i in range(w):
+        for j in range(8):
+            if glyphs.pixel(i, j):
+                oled.fill_rect(x + i * k, y + j * k, k, k, 1)
+
+
+def show(reading):
+    oled.fill(0)
+    oled.text('PIPE', 0, 0)
+    oled.text('#%d' % reading['seq'], 128 - 8 * len('#%d' % reading['seq']), 0)
+    oled.hline(0, 10, 128, 1)
+    pipe = reading['pipe_c']
+    if pipe is None:
+        big('--.-', 0, 18, 2)
+        oled.text('FAULT', 128 - 8 * 5, 22)
+    else:
+        big('%.1f' % pipe, 0, 16)
+        oled.text('C', 8 * 3 * len('%.1f' % pipe) + 2, 16)
+    oled.text('AIR %.1f' % reading['air_c'], 0, 50)
+    if heater.value():
+        oled.fill_rect(88, 46, 40, 14, 1)
+        oled.text('HEAT', 92, 49, 0)
+    else:
+        oled.rect(88, 46, 40, 14, 1)
+        oled.text('heat', 92, 49, 1)
+    oled.show()
 
 
 def checksum(text):
@@ -99,6 +137,7 @@ def main():
             reading = {'seq': seq, 'air_c': air_c(), 'soil_pct': soil_pct(), 'pipe_c': pipe_c()}
             send('TLM,' + json.dumps(reading))
             print('sent', reading)
+            show(reading)
         time.sleep_ms(20)
 
 
