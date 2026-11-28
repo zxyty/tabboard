@@ -1,0 +1,108 @@
+{
+  "name": "智慧温室",
+  "open": "gateway/rules.py",
+  "about": "传感节点经 I2C 读温度和土壤湿度，用 MQTT 发给网关；网关上的 Mosquitto 和规则程序控制执行节点的风扇和浇水阀，存进 SQLite，并上报到云端。",
+  "nodes": {
+    "gateway": {
+      "ip": "10.9.0.1",
+      "role": "网关",
+      "packages": [
+        "mosquitto",
+        "python3-paho-mqtt"
+      ],
+      "files": {
+        "/opt/app/rules.py": "gateway/rules.py",
+        "/etc/mosquitto/conf.d/bench.conf": "gateway/mosquitto-bench.conf"
+      },
+      "before": "mkdir -p /var/lib/greenhouse; systemctl restart mosquitto",
+      "run": "python3 /opt/app/rules.py"
+    },
+    "sensor": {
+      "ip": "10.9.0.11",
+      "role": "传感节点",
+      "packages": [
+        "python3-paho-mqtt"
+      ],
+      "files": {
+        "/opt/app/app.py": "sensor/app.py"
+      },
+      "run": "python3 /opt/app/app.py"
+    },
+    "actuator": {
+      "ip": "10.9.0.21",
+      "role": "执行节点",
+      "packages": [
+        "python3-paho-mqtt"
+      ],
+      "files": {
+        "/opt/app/app.py": "actuator/app.py"
+      },
+      "run": "python3 /opt/app/app.py"
+    },
+    "cloud": {
+      "ip": "10.9.0.100",
+      "role": "云端",
+      "files": {
+        "/opt/app/ingest.py": "cloud/ingest.py"
+      },
+      "run": "python3 /opt/app/ingest.py"
+    }
+  },
+  "parts": [
+    {
+      "id": "air",
+      "node": "sensor",
+      "type": "tmp102",
+      "bus": 0,
+      "addr": "0x48",
+      "value": 23,
+      "label": "空气温度 TMP102"
+    },
+    {
+      "id": "soil",
+      "node": "sensor",
+      "type": "ads1115",
+      "bus": 0,
+      "addr": "0x49",
+      "value": 55,
+      "dry": 2.8,
+      "wet": 1.2,
+      "label": "土壤湿度探头（ADS1115）"
+    },
+    {
+      "id": "fan",
+      "node": "actuator",
+      "type": "relay",
+      "pin": 17,
+      "label": "风扇继电器"
+    },
+    {
+      "id": "valve",
+      "node": "actuator",
+      "type": "relay",
+      "pin": 27,
+      "label": "浇水阀继电器"
+    }
+  ],
+  "tests": [
+    "tests/normal.json",
+    "tests/heat.json",
+    "tests/dry-soil.json",
+    "tests/broker-restart.json",
+    "tests/cloud-outage.json"
+  ],
+  "prompts": [
+    {
+      "label": "云端断线测试失败了，找原因并修好",
+      "ask": "cloud-outage 这个测试为什么失败？找到根因，修改应用代码（不要改测试），然后跑全部测试确认。"
+    },
+    {
+      "label": "讲讲这个系统的数据流和每个测试在验证什么",
+      "ask": "读一下这个项目的代码和测试，说明数据从传感器到云端怎么流动，每个测试验证了什么，还有哪些故障没有覆盖。"
+    },
+    {
+      "label": "检查有没有真实硬件上会出的问题",
+      "ask": "以在真实树莓派和传感器上部署为前提，检查代码里可能出问题的地方（读传感器失败、断网、重启、继电器安全状态），列出来并说明影响。先不要改代码。"
+    }
+  ]
+}

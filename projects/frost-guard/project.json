@@ -1,0 +1,86 @@
+{
+  "name": "管道防冻（Pico + 树莓派）",
+  "open": "gateway/gw.py",
+  "about": "田间探头是一块 Raspberry Pi Pico（MicroPython）：I2C 读气温、ADC 读土壤湿度、SPI 读热电偶测灌溉管温度，每秒经串口发给树莓派网关；网关判断结冰风险，经串口让 Pico 打开管道加热带。",
+  "nodes": {
+    "gateway": {
+      "ip": "10.9.0.1",
+      "role": "网关（树莓派）",
+      "packages": [
+        "python3-serial"
+      ],
+      "files": {
+        "/opt/app/gw.py": "gateway/gw.py"
+      },
+      "before": "mkdir -p /var/lib/frost",
+      "run": "python3 /opt/app/gw.py"
+    },
+    "probe": {
+      "kind": "pico",
+      "role": "田间探头（Pico）",
+      "uart": "gateway",
+      "files": {
+        "main.py": "probe/main.py"
+      }
+    }
+  },
+  "parts": [
+    {
+      "id": "air",
+      "node": "probe",
+      "type": "tmp102",
+      "bus": 0,
+      "addr": "0x48",
+      "sda": 4,
+      "scl": 5,
+      "value": 9,
+      "label": "气温 TMP102"
+    },
+    {
+      "id": "soil",
+      "node": "probe",
+      "type": "analog",
+      "pin": 26,
+      "dry": 2.8,
+      "wet": 1.2,
+      "value": 45,
+      "label": "土壤湿度（ADC0）"
+    },
+    {
+      "id": "pipe",
+      "node": "probe",
+      "type": "max31855",
+      "bus": 0,
+      "cs": 17,
+      "value": 8,
+      "label": "管道温度 热电偶（MAX31855）"
+    },
+    {
+      "id": "heater",
+      "node": "probe",
+      "type": "relay",
+      "pin": 15,
+      "label": "管道加热带继电器"
+    }
+  ],
+  "tests": [
+    "tests/normal.json",
+    "tests/frost.json",
+    "tests/serial-noise.json",
+    "tests/thermocouple-fault.json"
+  ],
+  "prompts": [
+    {
+      "label": "两个测试失败了，找原因并修好",
+      "ask": "serial-noise 和 thermocouple-fault 两个测试失败了。分别找到根因（看测试时间线、串口报文和网关日志），修改网关代码（不要改测试），然后跑全部测试确认。"
+    },
+    {
+      "label": "讲讲 Pico 和树莓派之间的协议",
+      "ask": "读一下 probe/main.py 和 gateway/gw.py，说明串口协议（帧格式、校验、命令）以及每个测试在验证什么。"
+    },
+    {
+      "label": "上真硬件前还要注意什么",
+      "ask": "以真实的 Pico + 树莓派 + 长线缆为前提，检查两边代码在真实硬件上可能出的问题（串口缓冲、掉电重启、热电偶冷端、继电器默认状态），列出来并说明影响。先不要改代码。"
+    }
+  ]
+}

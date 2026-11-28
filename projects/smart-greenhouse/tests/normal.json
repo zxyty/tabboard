@@ -1,0 +1,55 @@
+{
+  "name": "正常运行",
+  "about": "温度、湿度都正常：读数一条不少地到云端，风扇和浇水阀都不动作。（时间从传感器第一条读数算起，下同）",
+  "steps": [
+    {
+      "at": 0,
+      "start": "cloud"
+    },
+    {
+      "at": 0,
+      "start": "gateway"
+    },
+    {
+      "at": 2,
+      "start": "actuator"
+    },
+    {
+      "at": 4,
+      "start": "sensor"
+    }
+  ],
+  "expect": [
+    {
+      "node": "cloud",
+      "file": "/var/lib/cloud/readings.jsonl",
+      "seq": [
+        1,
+        8
+      ]
+    },
+    {
+      "part": "fan",
+      "value": 1,
+      "never": true,
+      "between": [
+        0,
+        20
+      ]
+    },
+    {
+      "part": "valve",
+      "value": 1,
+      "never": true,
+      "between": [
+        0,
+        20
+      ]
+    }
+  ],
+  "timeout": 40,
+  "ready": {
+    "topic": "greenhouse/zone1/telemetry",
+    "timeout": 240
+  }
+}

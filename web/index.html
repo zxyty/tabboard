@@ -13,55 +13,50 @@
     <svg width="24" height="24" viewBox="0 0 26 26" aria-hidden="true"><rect x="2" y="5" width="22" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="13" r="2.2" fill="#4de1ff"/><circle cx="18" cy="13" r="2.2" fill="#ffb547"/><path d="M10.5 13h5" stroke="currentColor" stroke-width="1.8"/></svg>
     <b>Tabboard</b>
   </div>
-  <span class="crumb" id="projName">项目</span>
-  <div class="chips" id="nodeChips"></div>
+  <label class="project"><span class="sr">项目</span><select id="projectSel" aria-label="切换项目"></select></label>
+  <span id="persistChip" class="chip" title="节点上安装的软件和改动是否会保存"><i></i><span>未启动</span></span>
   <div class="actions">
-    <button id="boot" class="primary">启动节点</button>
+    <button id="boot" class="primary">启动全部节点</button>
     <button id="runAll" disabled>运行全部测试</button>
-    <button id="ciBtn" disabled title="在命令行或 CI 里无界面运行同样的测试">导出 CI 命令</button>
+    <button id="ciBtn" title="在命令行或 CI 里无界面运行同样的测试">导出 CI 命令</button>
   </div>
 </header>
 
 <main class="bench">
-  <aside class="side" aria-label="项目">
-    <section>
-      <h2>节点与文件</h2>
-      <ul id="fileTree" class="tree"></ul>
-    </section>
-    <section>
-      <h2>测试</h2>
-      <ul id="testList" class="tests"></ul>
-    </section>
+  <aside class="side" aria-label="设备与测试">
+    <div class="sidehead"><h2>设备</h2><span id="nodeSummary" class="dim"></span></div>
+    <div id="devices" class="devices"></div>
+    <div class="sidehead"><h2>测试</h2><span id="testSummary" class="dim"></span></div>
+    <ul id="testList" class="tests"></ul>
   </aside>
 
   <section class="editor" aria-label="代码编辑器">
+    <div class="tabsbar" id="fileTabs" role="tablist" aria-label="打开的文件"></div>
     <div class="edbar">
       <span id="edPath" class="mono">—</span>
       <span id="edNodes" class="dim"></span>
       <span id="edState" class="badge"></span>
       <span class="grow"></span>
-      <button id="revert" disabled>撤销修改</button>
+      <button id="revert" disabled title="恢复成项目里的原始版本">还原</button>
       <button id="deployBtn" disabled>部署到节点</button>
     </div>
-    <div id="agentEdit" class="agentedit" hidden></div>
-    <div class="edwrap">
-      <pre id="gutter" class="gutter" aria-hidden="true"></pre>
-      <textarea id="code" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="文件内容"></textarea>
+    <div id="review" class="review" hidden>
+      <span id="reviewText"></span><span class="grow"></span>
+      <button id="rejectAll">全部撤销</button><button id="acceptAll" class="primary">全部接受</button>
     </div>
+    <div id="cm" class="cm"></div>
   </section>
 
   <section class="right">
     <div class="stage">
-      <canvas id="scene" role="img" aria-label="3D 实验台：网关、虚拟交换机、传感器和网线"></canvas>
+      <canvas id="scene" role="img" aria-label="3D 实验台：各节点、虚拟交换机、路由器和网线"></canvas>
       <div class="stagebar" role="group" aria-label="对选中节点注入故障">
-        <span id="selName" class="mono">sensor</span>
+        <span id="selName" class="mono"></span>
         <button id="fUnplug" disabled>拔网线</button>
         <button id="fLoss" disabled>丢包 30%</button>
         <button id="fDelay" disabled>延迟 300ms</button>
-        <button id="fApp" disabled>启动程序</button>
       </div>
     </div>
-    <div id="parts" class="parts" role="group" aria-label="虚拟元件" hidden></div>
     <div class="tabs" role="tablist" aria-label="面板">
       <button role="tab" data-tab="ai" aria-selected="true">AI 助手</button>
       <button role="tab" data-tab="frames" aria-selected="false">报文 <span id="frameCount" class="dim"></span></button>
@@ -71,23 +66,19 @@
     <div class="panel" data-panel="ai">
       <div id="chat" class="chat" aria-live="polite">
         <div class="hello" id="hello">
-          <p><b>AI 助手</b> 可以读代码、看报文和日志、改代码、部署并重跑测试。它不会改测试来“通过”。</p>
-          <div class="prompts">
-            <button data-q="网关重启这个测试为什么失败？找出原因并修好，然后跑一遍全部测试。">网关重启测试失败了，找原因并修好</button>
-            <button data-q="这三个测试分别在验证什么？现在的代码在哪些情况下会丢数据？">这几个测试在验证什么？</button>
-            <button data-q="看一下上次测试里交换机抓到的 MQTT 报文，说说传感器和网关之间发生了什么。">解读上次的报文</button>
-          </div>
+          <p><b>AI 助手</b> 能读代码、看报文和日志、改代码、部署并重跑测试。它的修改会以差异显示在编辑器里，由你逐处接受或撤销；它不会改测试来“通过”。</p>
+          <div class="prompts"></div>
           <p class="dim" id="aiInfo"></p>
         </div>
       </div>
       <form id="ask" class="ask">
-        <textarea id="askText" rows="2" placeholder="让 AI 帮你调试，例如：为什么网关重启后数据丢了？" aria-label="给 AI 的消息"></textarea>
+        <textarea id="askText" rows="2" placeholder="让 AI 帮你调试，例如：为什么断网后云端少了数据？" aria-label="给 AI 的消息"></textarea>
         <button id="askBtn" class="primary" disabled>发送</button>
       </form>
     </div>
     <div class="panel" data-panel="frames" hidden>
       <div class="filters" role="group" aria-label="按协议筛选">
-        <button data-p="" aria-pressed="true">全部</button><button data-p="MQTT" aria-pressed="false">MQTT</button><button data-p="TCP" aria-pressed="false">TCP</button><button data-p="ICMP" aria-pressed="false">ICMP</button><button data-p="ARP" aria-pressed="false">ARP</button><button data-p="drop" aria-pressed="false">丢弃</button>
+        <button data-p="" aria-pressed="true">全部</button><button data-p="MQTT" aria-pressed="false">MQTT</button><button data-p="UART" aria-pressed="false">串口</button><button data-p="TCP" aria-pressed="false">TCP</button><button data-p="ICMP" aria-pressed="false">ICMP</button><button data-p="ARP" aria-pressed="false">ARP</button><button data-p="drop" aria-pressed="false">丢弃</button>
       </div>
       <div id="frames" class="frames mono"></div>
     </div>
@@ -107,9 +98,9 @@
       <b id="tlTitle">时间轴</b>
       <span id="tlVerdict" class="verdict"></span>
       <span class="grow"></span>
-      <span class="legend"><i class="d pub"></i>发出 <i class="d ok"></i>网关收到 <i class="d miss"></i>没收到 <i class="b"></i>故障</span>
+      <span class="legend"><i class="d pub"></i>发出 <i class="d ok"></i>收到 <i class="d miss"></i>没收到 <i class="b"></i>故障</span>
     </div>
-    <div class="tlbody"><svg id="tl" preserveAspectRatio="none" role="img" aria-label="时间轴：各节点发出的数据、故障和网关收到的数据"></svg></div>
+    <div class="tlbody"><svg id="tl" preserveAspectRatio="none" role="img" aria-label="时间轴：各节点发出的数据、故障、元件变化和收到的数据"></svg></div>
   </section>
 </main>
 <div id="toast" class="toast" role="status" hidden></div>

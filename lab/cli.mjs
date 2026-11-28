@@ -3,12 +3,14 @@
 //     node lab/cli.mjs projects/greenhouse [tests/x.json ...] [--use sensor/app.py=other.py] [--json result.json]
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { VirtualSwitch } from '../net/switch.mjs';
 import { nodeConsole, PI_CMDLINE } from '../net/console.mjs';
 import { Bench } from './bench.mjs';
 import { lineReader, PERIPH_PORT } from './parts.mjs';
 import { attachRouter } from '../net/router.mjs';
 
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf(name); return i < 0 ? null : args.splice(i, 2)[1]; };
 const uses = []; for (let u; (u = opt('--use'));) uses.push(u);
@@ -30,7 +32,18 @@ const t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(0).padStart
 const nodes = {}, vms = {};
 if (process.env.INTERNET !== '0') attachRouter(sw, { NetStack, backend: directBackend() });
 let n = 0;
+const picos = {};
 for (const [name, spec] of Object.entries(project.nodes)) {
+  if (spec.kind === 'pico') {
+    // a microcontroller: MicroPython on an emulated RP2040, no Linux and no network port (its UART is wired)
+    const { PicoNode, picoWiring } = await import('./pico.mjs');
+    const dir = process.env.PICO_DIR ?? path.join(ROOT, 'out/pico');
+    const rp = await import(pathToFileURL(path.join(ROOT, 'web/node_modules/rp2040js/dist/esm/index.js')).href);
+    const node = new PicoNode({ rp, bootrom: readFileSync(path.join(dir, 'bootrom-b1.bin')), firmware: readFileSync(path.join(dir, 'micropython-pico.uf2')), wiring: picoWiring(project.parts ?? [], name) });
+    picos[name] = node;
+    nodes[name] = { con: node, ready: node.boot() };
+    continue;
+  }
   n++;
   const vm = await createKernel({
     kernel, initrd: null, cmdline: PI_CMDLINE, memoryMiB: MEM, memoryFallbackMiB: [],
@@ -51,17 +64,23 @@ for (const [name, vm] of Object.entries(vms)) {
     bench.parts.disconnect(name);
   });
 }
+for (const [name, node] of Object.entries(picos)) {
+  node.onBoard = bench.connectPeriph(name, (m) => node.board.message(m));
+  node.board.hello();
+}
 bench.on((e) => {
-  if (e.kind === 'frame') return;
+  if (e.kind === 'frame' || e.kind === 'gpio') return;
   const d = { ...e }; delete d.t; delete d.kind;
   console.log(`      ${String(e.t).padStart(5)}  ${e.kind.padEnd(7)} ${JSON.stringify(d)}`);
 });
 const results = [];
 for (const t of tests) {
   console.log(at(), '== test', t.file, '-', t.name);
+  for (const p of Object.values(picos)) p.speed();
   const r = await bench.runTest(t);
+  const speeds = Object.entries(picos).map(([n, p]) => `${n} ran at ${(p.speed() ?? 0).toFixed(2)}x real time`);
   results.push({ file: t.file, ...r });
-  console.log(at(), r.pass ? 'PASS' : 'FAIL', t.name, `received ${r.received.length}, missing [${r.missing}], duplicates ${r.duplicates}`);
+  console.log(at(), r.pass ? 'PASS' : 'FAIL', t.name, `received ${r.received.length}, missing [${r.missing}], duplicates ${r.duplicates}`, speeds.length ? `(${speeds.join(', ')})` : '');
   if (!r.pass) for (const name of Object.keys(project.nodes)) console.log(`---- ${name} log\n` + (await bench.logs(name, 15)));
 }
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify(results, null, 2));

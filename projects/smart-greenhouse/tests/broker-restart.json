@@ -1,0 +1,43 @@
+{
+  "name": "网关 MQTT broker 重启",
+  "about": "第 6 秒重启网关上的 Mosquitto。重启前后的读数都要到云端，一条不少。",
+  "steps": [
+    {
+      "at": 0,
+      "start": "cloud"
+    },
+    {
+      "at": 0,
+      "start": "gateway"
+    },
+    {
+      "at": 2,
+      "start": "actuator"
+    },
+    {
+      "at": 4,
+      "start": "sensor"
+    },
+    {
+      "at": 6,
+      "node": "gateway",
+      "exec": "systemctl restart mosquitto",
+      "label": "重启 Mosquitto"
+    }
+  ],
+  "expect": [
+    {
+      "node": "cloud",
+      "file": "/var/lib/cloud/readings.jsonl",
+      "seq": [
+        1,
+        14
+      ]
+    }
+  ],
+  "timeout": 70,
+  "ready": {
+    "topic": "greenhouse/zone1/telemetry",
+    "timeout": 240
+  }
+}

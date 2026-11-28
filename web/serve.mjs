@@ -7,7 +7,9 @@ import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PORT = +(process.env.PORT ?? 8770);
-const ALIAS = { '/web/kernel.wasm': process.env.KERNEL, '/web/node.img': process.env.IMG ?? path.join(ROOT, 'out/rpios-node.ext4') };
+const PICO = process.env.PICO_DIR ?? path.join(ROOT, 'out/pico'); // scripts/get-pico.sh
+const ALIAS = { '/web/kernel.wasm': process.env.KERNEL, '/web/node.img': process.env.IMG ?? path.join(ROOT, 'out/rpios-node.ext4'),
+  '/web/pico/bootrom.bin': path.join(PICO, 'bootrom-b1.bin'), '/web/pico/micropython.uf2': path.join(PICO, 'micropython-pico.uf2') };
 const SERVED = ['web/', 'net/', 'lab/', 'projects/', 'examples/'];
 const HIDDEN = /^web\/node_modules\/(?!three\/)/; // only three.js is needed by the page
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm', '.py': 'text/plain; charset=utf-8' };
@@ -22,6 +24,14 @@ const server = http.createServer(async (req, res) => {
   try { url = new URL(req.url, 'http://x'); url.pathname = decodeURIComponent(url.pathname); } catch { res.writeHead(400).end(); return; }
   const p = url.pathname;
   if (p === '/') { res.writeHead(302, { location: '/web/index.html' }).end(); return; }
+  if (p === '/api/projects') {
+    // the projects on disk, for the page's project switcher
+    const dir = path.join(ROOT, 'projects'), list = [];
+    for (const id of fs.readdirSync(dir).sort()) {
+      try { const j = JSON.parse(fs.readFileSync(path.join(dir, id, 'project.json'), 'utf8')); list.push({ id, name: j.name ?? id, nodes: Object.keys(j.nodes ?? {}).length }); } catch {}
+    }
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }).end(JSON.stringify(list)); return;
+  }
   if (p.startsWith('/agent/')) {
     if (agent && await agent.handle(req, res, p, url)) return;
     res.writeHead(503, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'AI agent is not available on this server' })); return;
@@ -37,6 +47,8 @@ const server = http.createServer(async (req, res) => {
     const headers = {
       'content-type': TYPES[path.extname(p)] ?? 'application/octet-stream', 'accept-ranges': 'bytes', 'cache-control': 'no-store',
       'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp',
+      // the page names a node's saved overlay after the image version, so a new image never meets an old overlay
+      etag: `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`,
     };
     const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
     let start = 0, end = st.size - 1, status = 200;

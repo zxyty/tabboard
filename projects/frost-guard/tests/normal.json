@@ -1,0 +1,42 @@
+{
+  "name": "正常运行",
+  "about": "管道 8°C：探头的读数一条不少地记到网关；加热带不动作。（时间从探头第一条读数算起，下同。Pico 是模拟的，主机忙时会比实时慢，所以只数前 8 条、等够 60 秒）",
+  "ready": {
+    "serial": "probe",
+    "timeout": 120
+  },
+  "steps": [
+    {
+      "at": 0,
+      "start": "gateway"
+    },
+    {
+      "at": 0,
+      "start": "probe",
+      "after": {
+        "node": "gateway",
+        "log": "listening on"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "node": "gateway",
+      "file": "/var/lib/frost/readings.jsonl",
+      "seq": [
+        1,
+        8
+      ]
+    },
+    {
+      "part": "heater",
+      "value": 1,
+      "never": true,
+      "between": [
+        0,
+        12
+      ]
+    }
+  ],
+  "timeout": 60
+}

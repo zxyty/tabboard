@@ -1,5 +1,5 @@
 // Driving a node through its console, shared by the Node.js scripts and the page. No imports.
-export const PI_CMDLINE = 'console=hvc0 loglevel=3 root=/dev/wda rw init=/usr/lib/systemd/systemd systemd.unit=multi-user.target systemd.show_status=0 i2c_stub.chip_addr=0x48';
+export const PI_CMDLINE = 'console=hvc0 loglevel=3 root=/dev/wda rw init=/usr/lib/systemd/systemd systemd.unit=multi-user.target systemd.show_status=0 i2c_stub.chip_addr=0x48,0x49';
 
 const ROUTER_IP = '10.9.0.254';
 export const clean =(s) => s.replace(/\x1b\][^\x07]*\x07/g, '').replace(/\x1b\[[0-9;?!]*[a-zA-Z]/g, '').replace(/[\r\0]/g, '');
@@ -38,7 +38,11 @@ export function nodeConsole(name, write) {
     async piReady(address, memMiB, limit = 400000) {
       // write nothing before the node reads its console; the boot report ends with UKR-END
       await until('UKR-END', limit);
-      await until(':~# ', 60000);
+      // the login shell can come well after the report on a busy host; if its prompt does not show, press Enter
+      // now and then (once the report is out the console is read, and Enter makes the shell print it again)
+      for (let waited = 0; ; waited += 30000) {
+        try { await until(':~# ', 30000); break; } catch (e) { if (waited >= 300000) throw e; write('\n'); }
+      }
       write("\nbind 'set enable-bracketed-paste off' 2>/dev/null; stty -echo; set +m; PS1=''; PS2=''; export PATH=/usr/sbin:/usr/bin:/sbin:/bin\n");
       await sleep(2000);
       await sh(`hostname ${name}; nmcli device set eth0 managed no; sleep 2; ip addr flush dev eth0; ip link set eth0 up; ip addr add ${address}/24 dev eth0`);

@@ -1,7 +1,7 @@
 // End-to-end check of the bench page in headless Chromium (Linux: memory is read from /proc).
-//   CHROME=/path/to/chrome-headless-shell node web/test.mjs [--agent] [url]
-// Boots the nodes, runs the gateway-restart test with the original code (it must fail), and with --agent
-// asks the AI agent to fix it, then checks that every test passes and that no test file was changed.
+//   CHROME=/path/to/chrome-headless-shell node web/test.mjs [--agent] [--fail=tests/x.json] [url?project=...]
+// Boots the nodes and runs the project's tests with the original code (only --fail may fail), and with --agent
+// gives the AI the project's first prompt, then checks that every test passes and that no test file was changed.
 import { spawn } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 
@@ -49,6 +49,22 @@ try {
   const tests0 = await evaluate("JSON.stringify([...tb.files].filter(([k]) => k.startsWith('tests/')))");
   await evaluate('tb.boot()');
   console.log(at(), 'boot:', await evaluate("document.getElementById('boot').textContent"), '| ready', await evaluate('tb.state.ready'));
+  if (process.argv.includes('--persist')) {
+    const sh = async (c) => (await evaluate(`tb.sh('controller', ${JSON.stringify(c)})`)).trim();
+    console.log(at(), 'saving:', await evaluate('tb.state.persist'));
+    console.log(at(), 'install:', (await sh('DEBIAN_FRONTEND=noninteractive apt-get update -qq 2>&1 | tail -1; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends sl 2>&1 | tail -1; echo kept-$(date +%s) > /root/marker; ls -l /usr/games/sl | cut -c1-40')).split(/\n/).pop());
+    console.log(at(), 'sync:', JSON.stringify(await evaluate('tb.syncAll()')));
+    await send('Page.reload'); await sleep(3000);
+    await evaluate('tb.boot()');
+    console.log(at(), 'second boot:', await evaluate("document.getElementById('boot').textContent"), '| saving:', await evaluate('tb.state.persist'));
+    const after = await sh('cat /root/marker 2>&1; dpkg -l sl 2>&1 | tail -1 | cut -c1-40');
+    console.log(at(), 'after reload:', JSON.stringify(after)); ok = /kept-/.test(after) && /^ii\s+sl/m.test(after);
+    await evaluate("sessionStorage.setItem('tabboard-reset', JSON.stringify(['controller'])); 0"); await send('Page.reload'); await sleep(3000);
+    await evaluate('tb.boot()');
+    const reset = await sh('cat /root/marker 2>&1 | head -1; dpkg -l sl 2>&1 | tail -1 | cut -c1-40');
+    console.log(at(), 'after reset:', JSON.stringify(reset)); ok = ok && !/kept-/.test(reset);
+    console.log(`peak browser memory (PSS): ${peak} MB`); console.log(ok ? 'PASS' : 'FAIL'); process.exit(ok ? 0 : 1);
+  }
   if (process.argv.includes('--all')) {
     const tests = JSON.parse(await evaluate("(async () => JSON.stringify((await (await fetch(new URL('../projects/' + (new URLSearchParams(location.search).get('project') || 'greenhouse') + '/project.json', location.href))).json()).tests))()"));
     if (process.argv.includes('--mesh')) {
@@ -71,26 +87,35 @@ try {
     await evaluate("document.querySelector('[data-tab=frames]').click()"); await sleep(800); await shot('net-frames');
     process.exit(0);
   }
-  const r1 = await evaluate("tb.runTest('tests/gateway-restart.json')");
-  console.log(at(), 'gateway-restart with the original code:', JSON.stringify(r1));
-  await sleep(1500); await shot('1-failed');
-  if (r1.pass) { console.log('UNEXPECTED: the original code passed'); ok = false; }
+  // The project's demo: run every test with the original code (the one with the planted bug must fail), then
+  // with --agent hand the project's first prompt to the AI and check that it made every test pass without
+  // touching a test, and that its change is waiting for review in the editor.
+  const project = JSON.parse(await evaluate('JSON.stringify(tb.project)'));
+  const failing = process.argv.find((a) => a.startsWith('--fail='))?.slice(7).split(',') ?? [];
+  for (const f of project.tests) {
+    const r = await evaluate(`tb.runTest(${JSON.stringify(f)})`);
+    console.log(at(), f, r.pass ? 'PASS' : 'FAIL', JSON.stringify(r.checks), r.missing?.length ? 'missing ' + r.missing : '');
+    if (failing.includes(f) ? r.pass : !r.pass) { console.log(`UNEXPECTED: ${f} ${r.pass ? 'passed' : 'failed'} with the original code`); ok = false; }
+    if (f === failing[0]) { await sleep(1500); await shot('1-failed'); }
+  }
   await evaluate("document.querySelector('[data-tab=frames]').click()"); await sleep(800); await shot('2-frames');
   await evaluate("document.querySelector('[data-tab=ai]').click()");
   if (withAgent) {
-    await evaluate("tb.ask('网关重启这个测试为什么失败？找出原因并修好，然后跑一遍全部测试。')");
+    await evaluate(`tb.ask(${JSON.stringify(project.prompts[0].ask)})`);
     await sleep(2000); await shot('3-agent');
     console.log(at(), '--- chat\n' + (await evaluate("document.getElementById('chat').innerText")).slice(-3500));
     const results = JSON.parse(await evaluate('JSON.stringify(Object.fromEntries(Object.entries(tb.results).map(([k, v]) => [k, v.pass])))'));
     console.log(at(), 'results after the agent:', JSON.stringify(results));
     const testsUntouched = (await evaluate("JSON.stringify([...tb.files].filter(([k]) => k.startsWith('tests/')))")) === tests0;
-    console.log('test files untouched:', testsUntouched);
-    ok = ok && testsUntouched && Object.keys(results).length === 3 && Object.values(results).every(Boolean);
-    writeFileSync(`${shotDir}/agent-app.py`, await evaluate("tb.files.get('sensor/app.py')"));
+    const changed = JSON.parse(await evaluate('JSON.stringify(tb.changed())'));
+    console.log('test files untouched:', testsUntouched, '| files the agent changed:', changed.join(', '));
+    ok = ok && testsUntouched && changed.length > 0 && project.tests.every((t) => results[t]);
+    for (const p of changed) writeFileSync(`${shotDir}/agent-${p.replace(/\//g, '_')}`, await evaluate(`tb.files.get(${JSON.stringify(p)})`));
+    if (changed[0]) { await evaluate(`tb.openTab(${JSON.stringify(changed[0])})`); await sleep(800); await shot('4-review'); }
   }
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await sleep(1500);
   console.log('390px wide: horizontal overflow =', await evaluate('document.documentElement.scrollWidth - innerWidth'), 'px');
-  await shot('4-mobile');
+  await shot('5-mobile');
 } catch (e) { ok = false; console.log('FAILED:', e.message); await shot('x-failed'); }
 console.log(`peak browser memory (PSS): ${peak} MB`);
 console.log(ok ? 'PASS' : 'FAIL');

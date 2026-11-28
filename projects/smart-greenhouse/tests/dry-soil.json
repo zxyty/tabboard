@@ -1,0 +1,55 @@
+{
+  "name": "缺水自动浇灌",
+  "about": "第 4 秒土壤湿度降到 20%，浇水阀 6 秒内打开；第 8 秒湿度回升，但阀门要按设定浇满 8 秒再关（第 12～22 秒之间关上）。",
+  "steps": [
+    {
+      "at": 0,
+      "start": "cloud"
+    },
+    {
+      "at": 0,
+      "start": "gateway"
+    },
+    {
+      "at": 2,
+      "start": "actuator"
+    },
+    {
+      "at": 4,
+      "start": "sensor"
+    },
+    {
+      "at": 4,
+      "part": "soil",
+      "value": 20
+    },
+    {
+      "at": 8,
+      "part": "soil",
+      "value": 60
+    }
+  ],
+  "expect": [
+    {
+      "part": "valve",
+      "value": 1,
+      "between": [
+        4,
+        10
+      ]
+    },
+    {
+      "part": "valve",
+      "value": 0,
+      "between": [
+        12,
+        22
+      ]
+    }
+  ],
+  "timeout": 40,
+  "ready": {
+    "topic": "greenhouse/zone1/telemetry",
+    "timeout": 240
+  }
+}

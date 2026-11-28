@@ -3,7 +3,7 @@
 #   TRIM=0  keep every service (only the fstab change and the boot report)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd); OUT=${OUT:-$HERE/out}
-SRC=$OUT/rpios.ext4; DST=$OUT/rpios-node.ext4
+SRC=$OUT/rpios.ext4; DST=${DST:-$OUT/rpios-node.ext4}
 [ -f "$SRC" ] || { echo "no $SRC: run scripts/pi-image.sh first" >&2; exit 1; }
 cp --sparse=always "$SRC" "$DST"
 M=$(mktemp -d); mount -o loop "$DST" "$M"; trap 'umount "$M"; rmdir "$M"' EXIT

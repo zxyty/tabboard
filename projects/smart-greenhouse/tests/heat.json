@@ -1,0 +1,55 @@
+{
+  "name": "高温开风扇",
+  "about": "第 4 秒升到 31°C，风扇 6 秒内要开（传感器 → MQTT → 网关规则 → 执行节点）；第 16 秒降到 24°C，8 秒内要关。",
+  "steps": [
+    {
+      "at": 0,
+      "start": "cloud"
+    },
+    {
+      "at": 0,
+      "start": "gateway"
+    },
+    {
+      "at": 2,
+      "start": "actuator"
+    },
+    {
+      "at": 4,
+      "start": "sensor"
+    },
+    {
+      "at": 4,
+      "part": "air",
+      "value": 31
+    },
+    {
+      "at": 16,
+      "part": "air",
+      "value": 24
+    }
+  ],
+  "expect": [
+    {
+      "part": "fan",
+      "value": 1,
+      "between": [
+        4,
+        10
+      ]
+    },
+    {
+      "part": "fan",
+      "value": 0,
+      "between": [
+        16,
+        24
+      ]
+    }
+  ],
+  "timeout": 40,
+  "ready": {
+    "topic": "greenhouse/zone1/telemetry",
+    "timeout": 240
+  }
+}

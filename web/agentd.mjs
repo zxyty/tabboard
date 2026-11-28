@@ -37,13 +37,18 @@ const tools = [
   pageTool('write_file', 'Replace the whole content of a project file in the editor. The developer sees the change. It reaches a node only after deploy (run_test deploys changed files itself).', z.object({ path: z.string(), content: z.string() })),
   pageTool('deploy', 'Copy the current project files to a node.', z.object({ node })),
   pageTool('run_test', 'Run one test (file path from project_overview, e.g. tests/gateway-restart.json): resets the nodes, deploys edited files, follows the test steps including injected faults, and checks the expectation. Takes 20 to 60 seconds. Returns pass/fail, missing sequence numbers, a timeline of publishes, faults and app starts/stops, and the end of each node\'s app log.', z.object({ test: z.string() }), 300000),
-  pageTool('get_frames', 'Frames seen by the virtual switch during the last run (newest last): time, from, to, protocol, decoded text, and whether the switch dropped it. Filter by protocol (ARP, ICMP, TCP, MQTT) or text.', z.object({ protocol: z.string().optional(), contains: z.string().optional(), limit: z.number().int().optional() })),
-  pageTool('get_logs', 'The end of a node\'s app log (/var/log/tb/app.log).', z.object({ node, lines: z.number().int().optional() })),
-  pageTool('shell', 'Run a short shell command on a node as root and return its output (finish within 60 s; do not start servers or loops here).', z.object({ node, command: z.string() }), 90000),
+  pageTool('get_frames', 'Traffic during the last run (newest last): Ethernet frames seen by the virtual switch and lines on serial links (protocol UART): time, from, to, protocol, decoded text, and whether the switch dropped it. Filter by protocol (ARP, ICMP, TCP, MQTT, UART) or text.', z.object({ protocol: z.string().optional(), contains: z.string().optional(), limit: z.number().int().optional() })),
+  pageTool('get_logs', 'The end of a node\'s app output: /var/log/tb/app.log on a Linux node, the USB console (print output) on a Pico.', z.object({ node, lines: z.number().int().optional() })),
+  pageTool('shell', 'On a Linux node: run a short shell command as root. On a Pico node: run a short MicroPython snippet (like mpremote exec). Returns the output; finish within 60 s, no servers or endless loops.', z.object({ node, command: z.string() }), 90000),
 ];
 
 const SYSTEM = `You are the AI assistant of Tabboard, a bench for IoT developers in a browser tab. The developer writes Chinese; answer in Chinese.
-The bench runs several emulated Linux nodes (the user space of Raspberry Pi OS on an emulated arm64 Linux kernel, not real Raspberry Pi hardware: no GPIO, I2C or radio yet) joined by a virtual Ethernet switch that can unplug cables, add loss and delay. Tests start the apps, inject faults on a schedule and check what arrived.
+The bench runs a project's devices in the browser:
+- Linux nodes: Raspberry Pi OS (Debian) user space on an emulated arm64 Linux kernel, on a virtual board with a Pi 4 GPIO layout (gpio-sim), I2C (i2c-stub) and a serial port /dev/ttyTB0. They can install packages and reach the internet through a router.
+- Pico nodes ("kind": "pico"): a Raspberry Pi Pico (RP2040) running real MicroPython firmware in an emulator, with GPIO, ADC, I2C, SPI and UART0 (GP0/GP1) wired to a Linux node's /dev/ttyTB0. A Pico has no network; it runs main.py after a reset.
+- Virtual parts (temperature sensors, ADC probes, thermocouples, relays, buttons) are wired to the boards; tests set inputs and watch outputs.
+Linux nodes are joined by a virtual Ethernet switch that can unplug cables, add loss and delay. Tests start the apps, inject faults on a schedule (network faults, restarts, serial-line noise, sensor faults) and check what arrived and what the parts did. Times in a test with "ready" count from the first message the system sends (readyAt in the result), not from the app start.
+Not emulated: real radio (Wi-Fi/BLE), electrical timing, analog noise.
 How to work:
 1. Start with project_overview. To investigate a failure, run the test (or use its latest result), read the timeline, the app logs and, when useful, get_frames, and find the root cause before editing.
 2. Fix the application code, never the tests or their expectations, unless the developer explicitly asks. Do not weaken checks or hide errors.

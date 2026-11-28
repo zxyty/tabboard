@@ -1,0 +1,42 @@
+{
+  "name": "上云链路中断 20 秒",
+  "about": "第 4 秒云端网线断开 20 秒（比如 4G 信号丢了）。现场控制照常；恢复后，断线期间的读数也要补传到云端。",
+  "steps": [
+    {
+      "at": 0,
+      "start": "cloud"
+    },
+    {
+      "at": 0,
+      "start": "gateway"
+    },
+    {
+      "at": 2,
+      "start": "actuator"
+    },
+    {
+      "at": 4,
+      "start": "sensor"
+    },
+    {
+      "at": 4,
+      "link": "cloud",
+      "down": 20
+    }
+  ],
+  "expect": [
+    {
+      "node": "cloud",
+      "file": "/var/lib/cloud/readings.jsonl",
+      "seq": [
+        1,
+        18
+      ]
+    }
+  ],
+  "timeout": 80,
+  "ready": {
+    "topic": "greenhouse/zone1/telemetry",
+    "timeout": 240
+  }
+}

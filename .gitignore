@@ -11,3 +11,4 @@ node_modules/
 web/uk/
 package-lock.json
 !docs/images/*.png
+web/vendor/
