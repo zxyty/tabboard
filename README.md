@@ -134,6 +134,10 @@ A test is a schedule of steps and a set of expectations:
 - `kernel/`: kernel patch and options
 - `projects/`, `examples/solutions/`: example projects and their fixed versions
 
+## Related projects
+- [Tabkit](https://github.com/zxyty/tabkit): the beginner's side of the same idea. An in-browser electronics bench for people starting from zero: a 3D breadboard, real Arduino and ESP32 firmware, 111 lessons and 15 projects (in Chinese). Tabkit teaches one board and the circuit around it; Tabboard is for testing a system of several nodes.
+- [Tabdroid](https://github.com/zxyty/tabdroid): the kernel toolchain Tabboard's Linux nodes are built with.
+
 ## License
 Our code and documents are MIT. The repository ships no OS image, kernel or firmware: `scripts/get-pico.sh` downloads MicroPython (MIT) and the RP2040 boot ROM (BSD-3-Clause, raspberrypi/pico-bootrom, via the rp2040js repository) from their official locations. `qemu/qemu-wasm.patch` follows qemu-wasm's license.
 

@@ -134,6 +134,10 @@ node lab/picotest.mjs                                                        # P
 - `kernel/`：内核补丁和配置
 - `projects/`、`examples/solutions/`：示例项目和修好的版本
 
+## 相关项目
+- [Tabkit](https://github.com/zxyty/tabkit)：同一个想法里面向初学者的那一半。浏览器里的电子入门实验台：3D 面包板，跑真的 Arduino 和 ESP32 固件，111 课、15 个项目，零基础可学。Tabkit 教的是一块板子和它周围的电路；Tabboard 测的是几个节点组成的系统。
+- [Tabdroid](https://github.com/zxyty/tabdroid)：Tabboard 的 Linux 节点用它的内核工具链构建。
+
 ## 许可
 我们的代码和文档是 MIT。仓库不分发系统镜像、内核和固件：`scripts/get-pico.sh` 从官方地址下载 MicroPython（MIT）和 RP2040 启动 ROM（BSD-3-Clause，来自 raspberrypi/pico-bootrom，经 rp2040js 仓库）。`qemu/qemu-wasm.patch` 沿用 qemu-wasm 的许可。
 
