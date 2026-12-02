@@ -5,10 +5,10 @@
 [中文说明](README.zh-CN.md)
 
 <p align="center"><img src="docs/images/field.png" alt="The frost-guard project page: on the left a table of promises against scenarios, four of each, broken cells in red; in the middle the 3D site, a polytunnel at night with the irrigation pipe, the probe and the control cabinet; below, this run's pipe temperature curve, the probe's screen and the heater relay; on the right the list of frames" width="900"><br>
-<sub>Frost guard, the “thermocouple came loose” scenario: the original code never switches the heater on, the pipe falls to −4.1 °C and the promise “the pipe never freezes overnight” is broken. The table on the left is promises × scenarios; the picture on the probe's screen is the frame main.py on the Pico drew. Headless Chromium (no GPU, software rendering), unmodified page screenshot. The page text is Chinese.</sub></p>
+<sub>Frost guard, the “thermocouple came loose” scenario: the original code never switches the heater on, the pipe falls to −4.1 °C and the promise “the pipe never freezes overnight” is broken. The table on the left is promises × scenarios; the picture on the probe's screen is the frame main.py on the Pico drew. The page text is Chinese.</sub></p>
 
 <p align="center"><img src="docs/images/bench.png" alt="The Tabboard page: device cards on the left, the code editor in the middle, the 3D bench and the AI assistant on the right; the timeline at the bottom shows readings #3 to #8 missing during the cloud outage" width="900"><br>
-<sub>The 4-node smart greenhouse running its 20 s cloud-outage test: the original code loses the 6 readings sent during the outage (#3–#8). Headless Chromium on an 8-core cloud server; unedited page screenshot.</sub></p>
+<sub>The 4-node smart greenhouse running its 20 s cloud-outage test: the original code loses the 6 readings sent during the outage (#3–#8).</sub></p>
 
 ## What it does
 - **Linux nodes**: the user space of Raspberry Pi OS (Debian trixie) on a Linux kernel compiled to WebAssembly ([unkernel](https://github.com/pithings/unkernel)). `apt install`, Python, Mosquitto and systemd services work.
@@ -24,36 +24,10 @@
 The light nodes emulate a generic arm64 Linux computer with virtual peripherals, **not Raspberry Pi hardware**: no real radio, electrical timing or analog noise.
 
 ## Example projects
-| Project | What it is | The planted problem |
-|---|---|---|
-| `smart-greenhouse` | 4 nodes: a sensor node (I2C temperature and moisture) → MQTT → gateway (Mosquitto, rules, SQLite) → actuator node (fan and valve relays); the gateway forwards to the cloud | readings sent during a 20 s cloud outage are lost (needs store-and-forward) |
-| `frost-guard` | a Pico field probe (I2C air temperature, ADC soil moisture, SPI thermocouple) reports over a serial line to a Raspberry Pi gateway, which tells the Pico to switch a pipe heater on before the pipe freezes | one burst of serial noise kills the gateway; a broken thermocouple leaves the heater off |
-| `fan-control` | 1 node: TMP102 and a relay | — |
-| `mesh4` | 4 nodes pinging each other and the internet: how many nodes fit in a page | — |
-| `greenhouse` | the first two-node MQTT example | readings lost while the gateway restarts |
+Five projects come with the repository, from one node with a sensor and a relay up to a four-node greenhouse and a Pico field probe talking to a Raspberry Pi gateway. Three of them have a problem planted in the original code for you (or the AI assistant) to find with the tests. What each one is, and how to write your own: [docs/PROJECTS.md](docs/PROJECTS.md).
 
-The two screenshots below were taken before the page was redesigned (the layout differs now; the features are still there).
-
-`examples/solutions/` holds fixed versions; CI swaps them in with `--use`. `smart-greenhouse-sensor.py` among them was found and written by the AI assistant during an end-to-end run (a reading occasionally lost while the broker restarts).
-
-<p align="center"><img src="docs/images/ai-review.png" alt="After the AI assistant fixed frost guard's two problems: its edits to gw.py shown change by change in the editor, each with accept and undo buttons; on the right, its explanation and the test results it got; the timeline shows the frost test, the heater switching on at 1.5 °C and off again at 8 °C" width="900"><br>
-<sub>After the AI assistant fixed frost guard's two problems: its 6 edits to the gateway wait in the editor for review, all four tests pass, the tests and the Pico code are untouched. Headless Chromium, model deepseek-chat.</sub></p>
-
-<p align="center"><img src="docs/images/pico.png" alt="The frost-guard project: a Raspberry Pi and a Pico on a breadboard joined by a yellow serial cable; the Pico card lists its I2C, ADC and SPI parts and its emulation speed; on the timeline, after the serial noise the gateway records none of #3 to #10" width="900"><br>
-<sub>Frost guard: a Pico (the real MicroPython firmware) on a serial line to a Raspberry Pi gateway. One line of noise kills the original gateway, and #3–#10 are never recorded. "速度 ×0.27" on the Pico card is the emulated chip's speed against real time (other tests were running on the host). Headless Chromium on an 8-core cloud server.</sub></p>
-
-## Status (all measured; setups in [docs/RESULTS.zh-CN.md](docs/RESULTS.zh-CN.md))
-| | State |
-|---|---|
-| Raspberry Pi OS Lite boots with systemd on unkernel | works in Node.js and headless Chromium |
-| Nodes on the internet (apt, pip, HTTPS) | works; in the browser through the server's Wisp relay, public addresses only |
-| GPIO (libgpiod, gpiozero, edge events), I2C (i2c-tools, smbus2), serial `/dev/ttyTB0` (pyserial) | works with the Tabboard kernel |
-| Pico nodes: MicroPython 1.29 boots; filesystem, GPIO, ADC, I2C (including `scan()`), SPI, UART | works (`lab/picotest.mjs`, 13 of 13 checks) |
-| Smart greenhouse, 4 nodes: the original code fails only the cloud-outage test; with the fixed gateway every test passes | works from the command line |
-| Frost guard (Pico + Pi): the original code fails the serial-noise and loose-thermocouple scenarios; with the fixed gateway every test passes | works from the command line |
-| Installed packages and changes on the nodes kept in the browser (IndexedDB) across reloads, with a reset | works in headless Chromium |
-| Four nodes in one page | works in headless Chromium: 192 MB each, all ready in 92 s, about 2.5 GB for the browser |
-| Full-machine emulation (QEMU running the Raspberry Pi kernel) | only the upstream online demo was checked |
+## Status
+Early. Raspberry Pi OS boots on the WebAssembly kernel in Node.js and in the browser, Pico nodes run the real MicroPython firmware, and both example systems pass their tests once fixed. What has been measured, item by item: [docs/STATUS.md](docs/STATUS.md).
 
 ## Getting started
 You need x86-64 Linux, Node.js 24, `curl`, `xz` and `sfdisk`; one step needs root.
@@ -91,40 +65,6 @@ node lab/picotest.mjs                                                        # P
 ```
 
 `unkernel` must be the source at commit `fd204d3`.
-
-## Writing a project
-A project is a directory: `project.json` lists the nodes, parts and tests; code and tests sit next to it.
-
-```jsonc
-{
-  "nodes": {
-    "gateway": { "ip": "10.9.0.1", "packages": ["python3-serial"], "files": { "/opt/app/gw.py": "gateway/gw.py" },
-                 "run": "python3 /opt/app/gw.py" },
-    "probe":   { "kind": "pico", "uart": "gateway", "files": { "main.py": "probe/main.py" } }
-  },
-  "parts": [
-    { "id": "pipe", "node": "probe", "type": "max31855", "bus": 0, "cs": 17, "value": 8 },
-    { "id": "heater", "node": "probe", "type": "relay", "pin": 15 }
-  ],
-  "tests": ["tests/cold.json"]
-}
-```
-
-A test is a schedule of steps and a set of expectations:
-
-```jsonc
-{
-  "ready": { "serial": "probe" },          // the clock starts at the probe's first message
-  "steps": [
-    { "at": 0, "start": "gateway" },
-    { "at": 0, "start": "probe", "after": { "node": "gateway", "log": "listening on" } },
-    { "at": 3, "part": "pipe", "value": 1.5 },
-    { "at": 6, "serial": "probe", "inject": "~garbage~\n" }   // also link/down, exec, restart
-  ],
-  "expect": [{ "part": "heater", "value": 1, "between": [3, 9] },
-             { "node": "gateway", "file": "/var/lib/frost/readings.jsonl", "seq": [1, 12] }]
-}
-```
 
 ## Layout
 - `web/`: the page (`app.js`, the 3D scene `scene.js`, the editor), the server `serve.mjs`, the AI agent `agentd.mjs`, the internet relay `wisp-server.mjs`
