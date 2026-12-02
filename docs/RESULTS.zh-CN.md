@@ -1,6 +1,6 @@
 # 实验结果
 
-测试机：8 核 x86-64、15GB 内存的云主机，Ubuntu 24.04，Node.js 24，无头 Chromium 159。日期：2026-11-27。
+测试机：8 核 x86-64、15GB 内存的云主机，Ubuntu 24.04，Node.js 24，Chromium 159。日期：2026-11-27。
 下面的样本都很少（多数一到三次），只看量级。
 
 ## 树莓派系统软件跑在 unkernel 上（Node.js 下，没开网络）
@@ -32,7 +32,7 @@
 
 踩过的坑：用 `systemd.debug_shell` 取得命令行时，系统一直停在 `initializing`（原因没细查），改成控制台自动登录后正常。
 
-## 浏览器页面里的两个节点（无头 Chromium，通过 `web/serve.mjs`，本机访问）
+## 浏览器页面里的两个节点（Chromium，通过 `web/serve.mjs`，本机访问）
 节点各 256MB，各在一个 Web Worker 里并行启动。通过的几次运行：
 
 | 项 | 结果 |
@@ -48,7 +48,7 @@
 ## 节点上外网（2026-11-28）
 交换机上加了路由器端口 10.9.0.254（`net/router.mjs`）：每个节点一个 unkernel 自带的 NetStack（用户态 NAT），改成本网段地址，节点把它当默认网关和 DNS。路由器的帧也经过交换机，能抓到，也能断开。
 - Node.js 下（直连本机网络）：DNS 正常；`apt-get update` 27.5MB 用 25 秒；单个 9.6MB 文件 1.36MB/s；`apt-get install` i2c-tools 约 52 秒（含 update）。
-- 浏览器里（无头 Chromium，经 `web/wisp-server.mjs` 中转）：DNS 返回 198.18.x.x 占位地址（Wisp 由服务端解析）；HTTPS 到 pypi.org 返回 200；`apt-get update` 加装 mosquitto-clients 共 77 秒。
+- 浏览器里（Chromium，经 `web/wisp-server.mjs` 中转）：DNS 返回 198.18.x.x 占位地址（Wisp 由服务端解析）；HTTPS 到 pypi.org 返回 200；`apt-get update` 加装 mosquitto-clients 共 77 秒。
 - 中转只放行公网 IPv4，拒绝本机、内网、链路本地、运营商 NAT 段和 25 端口；节点连服务器自己的工作台服务被拒绝（实测）。
 - 系统里没有 pip（`apt install python3-pip` 可装）。只支持 TCP 和 DNS：UDP（如 NTP）、到外网的 ping 不通。
 - 踩过的坑：节点镜像开机后 apt 的定时更新会占住包锁，已在 `pi-prepare.sh` 里关掉；测试框架往控制台写的结束标记会被 apt 当输入吃掉，看起来像卡死，命令现在从 /dev/null 读输入。
@@ -71,7 +71,7 @@ i2c-stub 只是一组可读写的寄存器，不会自己产生读数；读数�
 |---|---|
 | Node.js 下逐项（`net/partstest.mjs`） | 守护进程开机 27.6s 连上；smbus2 读到 21.5°C，工作台改成 30.25°C 后读到 30.25°C；gpiozero 开关继电器，工作台收到两次变化；工作台按下按钮，gpiozero 读到 pressed |
 | `projects/fan-control`（Node.js CLI） | 第 6 秒设 30°C，6.5 秒继电器开；第 14 秒设 24°C，14.5 秒关；两条断言通过 |
-| 同一项目在无头 Chromium 里 | 通过；一个节点时浏览器峰值约 955MB |
+| 同一项目在Chromium 里 | 通过；一个节点时浏览器峰值约 955MB |
 
 ## Pico 单片机节点（2026-11-28）
 rp2040js 1.4.1 模拟 RP2040，跑官方 MicroPython v1.29.0 固件（RPI_PICO-20260824），启动 ROM 用 rp2040js 仓库里的 B1 版。`lab/picotest.mjs` 走和工作台一样的路径（元件 → 板子消息 → PicoNode），13 项全部通过，整套约 1.7 秒：
@@ -105,7 +105,7 @@ rp2040js 原样跑 MicroPython 有四处不行，在 `lab/pico.mjs` 里补上了
 
 第一版测试的时间是从程序启动算的，结果“缺水”和“broker 重启”也失败了：4 个节点同时跑时传感节点的 Python 启动要 10–13 秒，测试改湿度、重启 broker 时它还没发出第一条数据。现在测试里写 `"ready"`，时间从系统发出第一条数据开始算；传感节点也改成后台重连（`connect_async`），broker 没起来时不会直接崩。
 
-### 同一项目在浏览器里，加 AI 助手（无头 Chromium，`web/test.mjs --agent`）
+### 同一项目在浏览器里，加 AI 助手（Chromium，`web/test.mjs --agent`）
 4 个节点 175 秒全部就绪；装依赖后五个测试和命令行结果一致（只有云端断网失败，缺 #4–#9）。然后把项目的第一条提示交给 AI（DeepSeek deepseek-chat）：
 - 它先跑失败的测试，从时间线和网关日志里找到证据：断网期间 6 条 `cloud upload failed`，正好对应 #4–#9；根因是 `forward()` 失败就丢。
 - 改 `gateway/rules.py`：读数先进 SQLite 待上传表，后台线程按顺序上传，成功才删，网关重启后接着传。
@@ -123,16 +123,16 @@ rp2040js 原样跑 MicroPython 有四处不行，在 `lab/pico.mjs` 里补上了
 | 热电偶断线（`pipe_c: null`） | **失败**：网关跳过 None，加热带一直不开 | 通过：管温未知按安全侧开加热 |
 
 - 命令行：原始代码正好是这两个失败（退出码 1），修好的版本四个全过（退出码 0）。更早一轮“正常运行”也失败过：探头比网关先开始发，网关的 pyserial 打开串口时清空了缓冲，第 1 条丢了。真实系统也会这样，但这个测试要验证的是稳定运行，所以改成等网关打印 `listening on` 再启动探头。
-- 浏览器里（无头 Chromium）：网关 115 秒就绪，原始代码结果和上表一致；把项目第一条提示交给 AI，它跑两个失败的测试，引用时间线和网关日志（`ValueError: not enough values to unpack`、`pipe_c: None` 却没发命令）找到两个根因，只改了 `gateway/gw.py`（校验 `$` 开头、校验和、JSON，坏行丢弃；管温未知时开加热），四个测试全部通过，测试和 Pico 代码没动。整套约 11.5 分钟，浏览器内存峰值约 1.46GB。
+- 浏览器里（Chromium）：网关 115 秒就绪，原始代码结果和上表一致；把项目第一条提示交给 AI，它跑两个失败的测试，引用时间线和网关日志（`ValueError: not enough values to unpack`、`pipe_c: None` 却没发命令）找到两个根因，只改了 `gateway/gw.py`（校验 `$` 开头、校验和、JSON，坏行丢弃；管温未知时开加热），四个测试全部通过，测试和 Pico 代码没动。整套约 11.5 分钟，浏览器内存峰值约 1.46GB。
 - Pico 比实时慢：主机同时跑着几组测试时，模拟的 RP2040 只有实时的 0.27–0.34 倍（空闲循环也是，MicroPython 在 USB 连着时不会真正闲下来）。MicroPython 的时钟用的是模拟时间，所以“每秒一条”在墙上时间是 3–4 秒一条。测试按这个余量写（只数前 8～10 条，等 60～75 秒）；页面上 Pico 卡片显示当前速度，命令行每个测试后打印。
 
-## 节点状态保存在浏览器里（无头 Chromium）
+## 节点状态保存在浏览器里（Chromium）
 节点磁盘的改动写进 IndexedDB（按项目、节点、镜像版本分开，一个项目只有一个标签页能写）。装一个软件包、写一个文件，刷新页面后都还在，第二次开机 71 秒；“重置节点”后恢复成干净的系统。
 
-## 一页四个节点（无头 Chromium）
+## 一页四个节点（Chromium）
 `projects/mesh4`，每个节点 192MB：92 秒全部就绪；n1↔n4、n2→n3 互 ping 0% 丢包；n3 能解析外网域名；浏览器峰值约 2.5GB（8 核云主机，核数少的机器开机会更慢）。
 
-## QEMU 网页版在线示例（无头 Chromium，跑两次）
+## QEMU 网页版在线示例（Chromium，跑两次）
 `ktock.github.io/qemu-wasm-demo/raspi3ap.html`：树莓派内核 6.1.21-v8 + BusyBox，示例参数 `-nic none`、512MB、4 核。
 到命令行 55s / 57s；认出 Raspberry Pi 3 Model B+；有 `/dev/gpiochip0`、`1`，没有 i2c、spidev 节点；浏览器进程 PSS 峰值约 2.0GB（编译参数预留 2300MB）。
 
